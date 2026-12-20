@@ -128,6 +128,43 @@ def found(request: Request | None) -> Request:
     return request
 
 
+def _text(value: object) -> str | None:
+    """A nullable TEXT column.
+
+    Args:
+        value: the column.
+
+    Returns:
+        The text, or None.
+    """
+    return value if isinstance(value, str) else None
+
+
+def _blob(value: object) -> bytes | None:
+    """A nullable BLOB column.
+
+    Args:
+        value: the column.
+
+    Returns:
+        The bytes, or None.
+    """
+    return value if isinstance(value, bytes) else None
+
+
+def _object(value: object) -> dict[str, object] | None:
+    """A nullable BLOB column holding a canonical JSON object.
+
+    Args:
+        value: the column.
+
+    Returns:
+        The object, or None.
+    """
+    loaded = load_canonical(value) if isinstance(value, bytes) else None
+    return loaded if isinstance(loaded, dict) else None
+
+
 def from_row(row: tuple[object, ...]) -> Request:
     """Build a request from a row of SELECT_BY_ID.
 
@@ -139,13 +176,10 @@ def from_row(row: tuple[object, ...]) -> Request:
     """
     rid, kind, agent, task, reason, status, payload, digest, code, details = row[:10]
     created_at, updated_at, pending_at, expires_at, decided_by, comment = row[10:16]
+    message, dispatched_at, task_id, result = row[16:20]
     failure = None
     if isinstance(code, str) and isinstance(details, bytes):
-        loaded = load_canonical(details)
-        message = row[16] if isinstance(row[16], str) else None
-        failure = Failure(code, loaded if isinstance(loaded, dict) else {}, message)
-    dispatched_at, task_id, result = row[17:20]
-    outcome = load_canonical(result) if isinstance(result, bytes) else None
+        failure = Failure(code, _object(details) or {}, _text(message))
     return Request(
         id=str(rid),
         kind=str(kind),
@@ -153,16 +187,16 @@ def from_row(row: tuple[object, ...]) -> Request:
         task=str(task),
         reason=str(reason),
         status=Status(str(status)),
-        payload=payload if isinstance(payload, bytes) else None,
-        payload_sha256=digest if isinstance(digest, bytes) else None,
+        payload=_blob(payload),
+        payload_sha256=_blob(digest),
         error=failure,
         created_at=str(created_at),
         updated_at=str(updated_at),
-        pending_at=pending_at if isinstance(pending_at, str) else None,
-        expires_at=expires_at if isinstance(expires_at, str) else None,
-        decided_by=decided_by if isinstance(decided_by, str) else None,
-        decision_comment=comment if isinstance(comment, str) else None,
-        dispatched_at=dispatched_at if isinstance(dispatched_at, str) else None,
+        pending_at=_text(pending_at),
+        expires_at=_text(expires_at),
+        decided_by=_text(decided_by),
+        decision_comment=_text(comment),
+        dispatched_at=_text(dispatched_at),
         task_id=task_id if isinstance(task_id, int) else None,
-        result=outcome if isinstance(outcome, dict) else None,
+        result=_object(result),
     )

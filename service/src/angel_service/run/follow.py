@@ -65,6 +65,38 @@ async def _read(runs: "Runs", task_id: int) -> dict[str, object] | None:
         return None  # a GET may be tried again (R-RUN-7)
 
 
+async def _observe(
+    runs: "Runs", request: Request, task: dict[str, object], result: dict[str, object]
+) -> dict[str, object] | None:
+    """Keep the state of the task, or end the request if the task ended.
+
+    Args:
+        runs: the executions.
+        request: the running request.
+        task: the task just read.
+        result: the result so far.
+
+    Returns:
+        The result, or None once the request is finished.
+    """
+    status = task.get("status")
+    if status in ENDS:
+        end, code = ENDS[str(status)]
+        payload = as_dict(load_canonical(request.payload or b"null"))
+        revision = as_dict(payload.get("code")).get("revision")
+        final = result | {
+            "semaphore_status": status,
+            "warnings": warnings(task, revision),
+        }
+        failure = Failure(code, {}, f"tâche terminée : {status}") if code else None
+        await runs.finish(request, end, failure, final)
+        return None
+    if status != result["semaphore_status"]:
+        result = result | {"semaphore_status": status}
+        await runs.write(request.id, result)
+    return result
+
+
 async def follow_task(
     runs: "Runs", request: Request, task_id: int, body: dict[str, object]
 ) -> None:
@@ -76,41 +108,28 @@ async def follow_task(
         task_id: its task.
         body: the body of the POST, to compare with the task (step 5).
     """
-    payload = as_dict(load_canonical(request.payload or b"null"))
-    revision = as_dict(payload.get("code")).get("revision")
     deadline = time.monotonic() + runs.timing.max_follow
     checked = False
-    result: dict[str, object] = {
+    result: dict[str, object] | None = {
         "task_id": task_id,
         "semaphore_status": None,
         "warnings": [],
     }
-    while True:
+    while result is not None:
         task = await _read(runs, task_id)
+        if task is not None and not checked and not same_task(task, body):
+            await _stop(runs, request, task_id)
+            return
         if task is not None:
-            if not checked and not same_task(task, body):
-                await _stop(runs, request, task_id)
-                return
             checked = True
-            status = task.get("status")
-            if status != result["semaphore_status"]:
-                result = result | {"semaphore_status": status}
-                if status not in ENDS:
-                    await runs.write(request.id, result)
-            if status in ENDS:
-                end, code = ENDS[str(status)]
-                result["warnings"] = warnings(task, revision)
-                failure = (
-                    Failure(code, {}, f"tâche terminée : {status}") if code else None
-                )
-                await runs.finish(request, end, failure, result)
-                return
-        if time.monotonic() >= deadline:
+            result = await _observe(runs, request, task, result)
+        if result is not None and time.monotonic() >= deadline:
             message = "suivi plus long que max_follow_seconds"
             failure = Failure("follow_timeout", {}, message)
             await runs.finish(request, Status.UNKNOWN, failure, result)
             return
-        await asyncio.sleep(runs.timing.poll)
+        if result is not None:
+            await asyncio.sleep(runs.timing.poll)
 
 
 async def _stop(runs: "Runs", request: Request, task_id: int) -> None:
