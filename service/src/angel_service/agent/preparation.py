@@ -4,6 +4,8 @@ import asyncio
 import datetime
 from collections.abc import Callable
 
+from angel_service.merge.build import build_merge
+from angel_service.merge.entry import MergeEntry
 from angel_service.refusal import Refusal
 from angel_service.run.entry import RunEntry
 from angel_service.run.prepare import Sources, build_run
@@ -47,12 +49,14 @@ class Preparations:
         self._timeout = float(configured if timeout is None else timeout)
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
-    def start(self, request: Request, entry: RunEntry) -> asyncio.Task[None]:
+    def start(
+        self, request: Request, entry: RunEntry | MergeEntry
+    ) -> asyncio.Task[None]:
         """Prepare a request just recorded in ``preparing``.
 
         Args:
             request: the request.
-            entry: the run asked, already checked.
+            entry: the action asked, already checked.
 
         Returns:
             The task; it ends once the request has left ``preparing``.
@@ -80,7 +84,7 @@ class Preparations:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _prepare(self, request: Request, entry: RunEntry) -> None:
+    async def _prepare(self, request: Request, entry: RunEntry | MergeEntry) -> None:
         """Build the payload, then freeze it or refuse the request.
 
         Whatever happens, even an interruption or an unexpected error, the
@@ -88,17 +92,16 @@ class Preparations:
 
         Args:
             request: the request.
-            entry: the run asked.
+            entry: the action asked.
         """
         failure: Failure | None = Failure(
             "interrupted", message="préparation interrompue"
         )
         try:
-            payload = await asyncio.wait_for(
-                build_run(entry, request.agent, request.task, self._sources),
-                self._timeout,
+            payload, diffs = await asyncio.wait_for(
+                self._build(request, entry), self._timeout
             )
-            failure = await self._freeze(request.id, payload)
+            failure = await self._freeze(request.id, payload, diffs)
         except TimeoutError:
             seconds = int(self._timeout)
             failure = Failure(
@@ -112,12 +115,32 @@ class Preparations:
             if failure is not None:
                 await self._refuse(request.id, failure)
 
-    async def _freeze(self, request_id: str, payload: object) -> Failure | None:
+    async def _build(
+        self, request: Request, entry: RunEntry | MergeEntry
+    ) -> tuple[object, bytes | None]:
+        """Build the payload of a run, or of a merge with its diffs.
+
+        Args:
+            request: the request.
+            entry: the action asked.
+
+        Returns:
+            The payload, and the diffs of a merge.
+        """
+        sources = self._sources
+        if isinstance(entry, MergeEntry):
+            return await build_merge(entry, request.agent, request.task, sources)
+        return await build_run(entry, request.agent, request.task, sources), None
+
+    async def _freeze(
+        self, request_id: str, payload: object, diffs: bytes | None
+    ) -> Failure | None:
         """Move to ``pending`` with its payload, unless a twin already waits.
 
         Args:
             request_id: the request.
             payload: the payload built.
+            diffs: the diffs of a merge.
 
         Returns:
             None once pending or no longer preparing; the failure of a request
@@ -125,7 +148,7 @@ class Preparations:
         """
         try:
             await self._worker.run(
-                self._store.set_pending, request_id, payload, self._clock()
+                self._store.set_pending, request_id, payload, self._clock(), diffs
             )
         except DuplicatePendingError as twin:
             message = "une demande identique attend déjà la signature"

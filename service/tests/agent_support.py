@@ -24,6 +24,7 @@ from angel_service.run.execute import Runs, Timing
 from angel_service.run.freshness import RunContext
 from angel_service.run.prepare import Sources
 from angel_service.sources.semaphore import Semaphore
+from angel_service.sources.svn import Svn
 from angel_service.storage.database import open_database, transaction
 from angel_service.storage.worker import Worker
 from angel_service.web.app import request_store
@@ -126,12 +127,15 @@ def approve_in_sql(connection: sqlite3.Connection, request_id: str) -> None:
 
 
 @contextlib.contextmanager
-def serving(config_file: Path, state_dir: Path, **options: float) -> Iterator[Api]:
+def serving(
+    config_file: Path, state_dir: Path, *, real_svn: bool = False, **options: float
+) -> Iterator[Api]:
     """Serve agent.sock in a test client; options go to AgentSide.
 
     Args:
         config_file: the configuration.
         state_dir: where the database is.
+        real_svn: svn of the configuration, instead of a fixed trunk.
         options: deposit_wait, poll_interval or timeout (of preparation).
     """
     config = load_config(config_file)
@@ -140,7 +144,8 @@ def serving(config_file: Path, state_dir: Path, **options: float) -> Iterator[Ap
     journal = io.StringIO()
     fake, svn, clock = FakeSemaphore(), GatedSvn(), Clock()
     semaphore = Semaphore(config.semaphore, transport=fake.transport())
-    sources = Sources(config, semaphore, svn)  # type: ignore[arg-type]
+    used = Svn(config.svn, state_dir / "svn") if real_svn else svn
+    sources = Sources(config, semaphore, used)  # type: ignore[arg-type]
     store = request_store(connection, Journal(journal), config.approval)
     timeout = options.pop("timeout", None)
     preparations = Preparations(worker, store, sources, clock, timeout)

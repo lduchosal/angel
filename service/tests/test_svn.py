@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from angel_service.sources.svn import Svn, SvnError
 
 # Missing svn is a failure, not a skipped check (doc/quality.md).
 SVN = shutil.which("svn") or "svn"
+HOME = Path(tempfile.mkdtemp(prefix="angel-svn-"))
 
 
 def _config(binary: str, timeout: int = 30) -> SvnConfig:
@@ -72,7 +74,7 @@ def served(tmp_path: Path):
 
 
 def _revision(config: SvnConfig, repository: Repository) -> int:
-    return asyncio.run(Svn(config).last_changed_revision(repository))
+    return asyncio.run(Svn(config, HOME).last_changed_revision(repository))
 
 
 def test_last_changed_revision_of_trunk(served) -> None:
@@ -133,8 +135,9 @@ def test_svn_environment_and_arguments(tmp_path: Path, monkeypatch) -> None:
     )
     assert _revision(_config(_script(tmp_path, body)), repository) == 7
     assert seen.read_text(encoding="utf-8").strip() == (
-        "/usr/bin/ssh -o BatchMode=yes|C|||--non-interactive info --show-item"
-        " last-changed-revision svn+ssh://svn@svn.example.org/playbooks/trunk"
+        f"/usr/bin/ssh -o BatchMode=yes|C.UTF-8|||--non-interactive --config-dir"
+        f" {HOME}/config info --show-item last-changed-revision"
+        " svn+ssh://svn@svn.example.org/playbooks/trunk"
     )
 
 
@@ -144,7 +147,9 @@ def test_svn_killed_when_cancelled(tmp_path: Path) -> None:
     config = _config(_script(tmp_path, f"echo $$ > {pid_file}\nexec sleep 30"))
 
     async def scenario() -> None:
-        task = asyncio.create_task(Svn(config).last_changed_revision(repository))
+        task = asyncio.create_task(
+            Svn(config, tmp_path / "home").last_changed_revision(repository)
+        )
         while not pid_file.exists() or not pid_file.read_text(encoding="utf-8"):
             await asyncio.sleep(0.01)
         task.cancel()

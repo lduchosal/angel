@@ -1,4 +1,4 @@
-"""Writes of an execution in progress: its task and its result (§6.3)."""
+"""Writes and reads of an execution: its task, its result, its diffs (§6.3)."""
 
 import datetime
 import sqlite3
@@ -89,3 +89,21 @@ def read_submission(connection: sqlite3.Connection, request_id: str) -> bytes:
         message = "demande disparue"
         raise LookupError(message)
     return bytes(row[0])
+
+
+def read_diffs(connection: sqlite3.Connection, request_id: str) -> bytes | None:
+    """The diffs of a merge, frozen with its payload.
+
+    They are read apart from the request: they can be large.
+
+    Args:
+        connection: the database.
+        request_id: the request.
+
+    Returns:
+        The diffs, or None for a run or a merge not prepared.
+    """
+    row = connection.execute(
+        "SELECT diffs FROM requests WHERE id = ?", (request_id,)
+    ).fetchone()
+    return row[0] if row is not None and isinstance(row[0], bytes) else None

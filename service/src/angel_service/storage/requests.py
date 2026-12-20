@@ -21,6 +21,7 @@ from angel_service.storage.records import (
     TooManyPendingError,
     found,
     from_row,
+    unchanged,
 )
 
 _INSERT = (
@@ -30,7 +31,7 @@ _INSERT = (
 )
 _FREEZE = (
     "UPDATE requests SET status = 'pending', payload = ?, payload_sha256 = ?,"
-    " pending_at = ?, expires_at = ?, updated_at = ?"
+    " diffs = ?, pending_at = ?, expires_at = ?, updated_at = ?"
     " WHERE id = ? AND status = 'preparing'"
 )
 # From pending, to expired only once expired, elsewhere only before (R-STA-3).
@@ -143,7 +144,11 @@ class RequestStore:
         return request_id
 
     def set_pending(
-        self, request_id: str, payload: object, now: datetime.datetime
+        self,
+        request_id: str,
+        payload: object,
+        now: datetime.datetime,
+        diffs: bytes | None = None,
     ) -> Request:
         """Freeze the payload and move to ``pending`` (R-REQ-2, R-REQ-7).
 
@@ -151,6 +156,7 @@ class RequestStore:
             request_id: a request in ``preparing``.
             payload: the action built by the service from its sources.
             now: the current time; the request expires request_ttl later.
+            diffs: the diffs of a merge, frozen with it; None for a run.
 
         Returns:
             The request in ``pending``.
@@ -172,9 +178,10 @@ class RequestStore:
             if duplicate is not None:
                 raise DuplicatePendingError(duplicate[0])
             times = (stamp(now), stamp(now + self._ttl), stamp(now))
-            cursor = self._db.execute(_FREEZE, (data, digest, *times, request_id))
+            frozen = (data, digest, diffs, *times, request_id)
+            cursor = self._db.execute(_FREEZE, frozen)
             if cursor.rowcount != 1:
-                raise NotPendingError(_unchanged(request_id))
+                raise NotPendingError(unchanged(request_id))
             details = change_details(Status.PREPARING, Status.PENDING, None)
             record(self._db, Event.REQUEST_STATE_CHANGED, request_id, details, now)
         return self._changed_event(request_id, Status.PREPARING, None)
@@ -223,7 +230,7 @@ class RequestStore:
         with transaction(self._db):
             cursor = self._db.execute(_TRANSITION, parameters)
             if cursor.rowcount != 1:
-                raise NotPendingError(_unchanged(request_id))
+                raise NotPendingError(unchanged(request_id))
             changes = change_details(start, end, code)
             record(self._db, Event.REQUEST_STATE_CHANGED, request_id, changes, now)
         return self._changed_event(request_id, start, code)
@@ -282,15 +289,3 @@ class RequestStore:
         subject = Subject(request_id=request_id, agent=request.agent)
         self._journal.emit(Event.REQUEST_STATE_CHANGED, subject, details=details)
         return request
-
-
-def _unchanged(request_id: str) -> str:
-    """Explain an operation abandoned because no row changed (R-STA-2).
-
-    Args:
-        request_id: the request.
-
-    Returns:
-        The message.
-    """
-    return f"demande {request_id} : état inattendu, rien n'a changé"

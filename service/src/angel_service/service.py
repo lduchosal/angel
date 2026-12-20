@@ -62,7 +62,11 @@ async def run_service(
         journal: where events are written.
     """
     worker = Worker(connection)
-    sources = Sources(config, Semaphore(config.semaphore), Svn(config.svn))
+    sources = Sources(
+        config,
+        Semaphore(config.semaphore),
+        Svn(config.svn, config.server.state_dir / "svn"),
+    )
     side = agent_side(config, worker, journal, sources)
     server = config.server
     wanted = [

@@ -1,8 +1,10 @@
 """Preparation of a run: from the agent's entry to the payload (§6.1, §6.2)."""
 
 import dataclasses
+import functools
 
 from angel_service.config import Config
+from angel_service.merge.workspace import Workspace
 from angel_service.refusal import Refusal
 from angel_service.run.entry import RunEntry
 from angel_service.run.payload import (
@@ -35,6 +37,15 @@ class Sources:
     config: Config
     semaphore: Semaphore
     svn: Svn
+
+    @functools.cached_property
+    def workspace(self) -> Workspace:
+        """The working copies of the merges, shared by every use of svn.
+
+        Returns:
+            The copies, with their locks.
+        """
+        return Workspace(self.svn)
 
 
 def _number(value: object, what: str) -> int:

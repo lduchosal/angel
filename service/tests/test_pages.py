@@ -19,6 +19,7 @@ from starlette.testclient import TestClient
 
 from angel_service.config import load_config
 from angel_service.journal import Journal
+from angel_service.merge.diffs import Shown, pack
 from angel_service.signature.assertion import b64url_decode
 from angel_service.state import Status
 from angel_service.storage.records import Failure, NewRequest
@@ -66,7 +67,13 @@ def deposit(store, now):
     def make(payload, kind="run", reason="motif", number=1):
         new = NewRequest(kind, "agent-a", str(number), reason, {"n": number})
         request = store.create(new, now).request
-        return store.set_pending(request.id, payload, now)
+        diffs = None
+        if kind == "merge":
+            shown = [
+                Shown(b"", [None] * len(part["files"])) for part in payload["merges"]
+            ]
+            diffs = pack(shown)
+        return store.set_pending(request.id, payload, now, diffs)
 
     return make
 

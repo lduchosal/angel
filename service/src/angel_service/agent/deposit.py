@@ -4,6 +4,7 @@ import dataclasses
 import re
 
 from angel_service.config import Config
+from angel_service.merge.entry import MergeEntry, read_merge
 from angel_service.refusal import Refusal
 from angel_service.run.entry import RunEntry, read_entry
 from angel_service.storage.records import NewRequest
@@ -35,8 +36,8 @@ def read_agent(value: object, config: Config) -> str:
 
 def read_deposit(
     body: dict[str, object], config: Config
-) -> tuple[NewRequest, RunEntry]:
-    """Check a deposit and give the request to record and the run asked.
+) -> tuple[NewRequest, RunEntry | MergeEntry]:
+    """Check a deposit and give the request to record and the action asked.
 
     Args:
         body: the JSON object received.
@@ -44,7 +45,7 @@ def read_deposit(
 
     Returns:
         The new request, whose submission holds every field but ``reason``,
-        the run normalised; and the run itself.
+        the action normalised; and the action itself.
 
     Raises:
         Refusal: a field is unknown, missing or out of bounds.
@@ -61,18 +62,21 @@ def read_deposit(
         message = f"reason : texte de 1 à {MAX_REASON} caractères"
         raise Refusal(code="invalid_request", message=message)
     kind = body.get("kind")
-    if kind == "merge":
-        raise Refusal(
-            code="invalid_request", message="merge : pas encore pris en charge"
-        )
-    if kind != "run" or "merge" in body:
-        raise Refusal(code="invalid_request", message="kind : run attendu, avec run")
-    entry = read_entry(body.get("run"))
-    run = dataclasses.asdict(entry)
+    other = {"run": "merge", "merge": "run"}.get(str(kind))
+    if other is None or other in body:
+        message = "kind : run avec run, ou merge avec merge"
+        raise Refusal(code="invalid_request", message=message)
+    entry: RunEntry | MergeEntry
+    if kind == "run":
+        entry = read_entry(body.get("run"))
+        asked = dataclasses.asdict(entry)
+    else:
+        entry = read_merge(body.get("merge"), config)
+        asked = entry.normalised()
     submission: dict[str, object] = {
         "kind": kind,
         "agent": agent,
         "task": task,
-        "run": run,
+        str(kind): asked,
     }
-    return NewRequest(kind, agent, task, reason, submission), entry
+    return NewRequest(str(kind), agent, task, reason, submission), entry

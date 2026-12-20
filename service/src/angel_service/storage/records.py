@@ -200,3 +200,15 @@ def from_row(row: tuple[object, ...]) -> Request:
         task_id=task_id if isinstance(task_id, int) else None,
         result=_object(result),
     )
+
+
+def unchanged(request_id: str) -> str:
+    """Explain an operation abandoned because no row changed (R-STA-2).
+
+    Args:
+        request_id: the request.
+
+    Returns:
+        The message.
+    """
+    return f"demande {request_id} : état inattendu, rien n'a changé"

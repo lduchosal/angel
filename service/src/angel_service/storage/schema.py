@@ -4,7 +4,8 @@ The rules of §5.3 and §9 are also constraints of the database, so that a
 forgotten check in the code cannot break them:
 
 - only the transitions of §5.3 (R-STA-1);
-- the payload never changes once set (R-REQ-2);
+- the payload never changes once set (R-REQ-2), nor the diffs of a merge,
+  shown with it (P3);
 - ``approved`` only with a recorded approval, one approval at most per
   request, given while the request is pending with the same payload (P1, P2);
 - requests, approvals and events are never deleted (R-DB-3).
@@ -24,6 +25,7 @@ CREATE TABLE requests (
     submission_sha256 BLOB NOT NULL,
     payload BLOB,
     payload_sha256 BLOB,
+    diffs BLOB,
     status TEXT NOT NULL CHECK (status IN (
         'preparing', 'pending', 'approved', 'running', 'done', 'failed',
         'unknown', 'refused', 'rejected', 'cancelled', 'expired', 'stale'
@@ -51,6 +53,7 @@ CREATE TABLE requests (
     CHECK ((payload IS NULL) = (payload_sha256 IS NULL)),
     CHECK ((payload IS NULL) = (pending_at IS NULL)),
     CHECK ((payload IS NULL) = (expires_at IS NULL)),
+    CHECK ((diffs IS NOT NULL) = (payload IS NOT NULL AND kind = 'merge')),
     CHECK (payload IS NOT NULL OR status IN ('preparing', 'refused', 'cancelled'))
 ) STRICT;
 
@@ -85,7 +88,8 @@ WHEN NEW.status = 'approved'
 BEGIN SELECT RAISE(ABORT, 'approbation absente'); END;
 
 CREATE TRIGGER requests_payload_frozen
-BEFORE UPDATE OF payload, payload_sha256, pending_at, expires_at ON requests
+BEFORE UPDATE OF payload, payload_sha256, diffs, pending_at, expires_at
+    ON requests
 WHEN OLD.payload IS NOT NULL
 BEGIN SELECT RAISE(ABORT, 'payload figé'); END;
 

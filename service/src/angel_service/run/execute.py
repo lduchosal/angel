@@ -134,6 +134,11 @@ class Runs(Freshness):
         request = found(await context.worker.run(context.store.get, request_id))
         if request.status != Status.APPROVED:
             return
+        if request.kind != "run":  # never to Semaphore; merges come with §7.4
+            message = "exécution d'un merge : pas encore prise en charge"
+            failure = Failure("svn_error", {}, message)
+            await self._move(request_id, Status.APPROVED, Status.FAILED, failure)
+            return
         try:
             stale = await self.changes(request)
         except Refusal as refusal:
