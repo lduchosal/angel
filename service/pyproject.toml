@@ -8,8 +8,8 @@ requires-python = ">=3.12"
 # avec le lot qui l'utilise.
 dependencies = [
     "jinja2>=3.1,<4",
-    "starlette>=0.40,<2",
-    "webauthn>=3.1,<4",
+    "starlette>=1.10,<2",
+    "webauthn>=3.0,<4",
 ]
 
 [project.scripts]
