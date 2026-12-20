@@ -82,7 +82,7 @@ def build_human_app(
     return SecurityHeaders(ClientAddress(app))
 
 
-async def _static(request: HttpRequest) -> Response:
+def _static(request: HttpRequest) -> Response:
     """The CSS and the JavaScript of the page, nothing else (R-UI-7).
 
     Args:
@@ -100,7 +100,7 @@ async def _static(request: HttpRequest) -> Response:
     return FileResponse(STATIC / name, media_type=STATIC_FILES[name])
 
 
-async def _error(_request: HttpRequest, exc: Exception) -> Response:
+def _error(_request: HttpRequest, exc: Exception) -> Response:
     """Answer a refusal as JSON, with its code of §10.3.
 
     Args:

@@ -7,15 +7,15 @@ function toBase64url(buffer) {
   const bytes = new Uint8Array(buffer);
   let text = "";
   for (const byte of bytes) {
-    text += String.fromCharCode(byte);
+    text += String.fromCodePoint(byte);
   }
-  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
 function fromBase64url(text) {
   const base64 = text.replaceAll("-", "+").replaceAll("_", "/");
   const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+  return Uint8Array.from(atob(padded), (c) => c.codePointAt(0));
 }
 
 function say(text) {

@@ -14,7 +14,7 @@ LOGIN_PER_ADDRESS = 20
 class Challenge:
     """A challenge as stored."""
 
-    challenge: bytes
+    value: bytes
     nonce: bytes
     user: str | None
     expires_at: str
@@ -76,7 +76,7 @@ def add_approval(
         "INSERT INTO challenges (challenge, purpose, nonce, request_id, user,"
         " session_sha256, expires_at) VALUES (?, 'approval', ?, ?, ?, ?, ?)",
         (
-            challenge.challenge,
+            challenge.value,
             challenge.nonce,
             binding.request_id,
             binding.user,
@@ -106,9 +106,7 @@ def take_login(
     ).fetchall()
     found = _match(rows, received)
     if found is not None:
-        connection.execute(
-            "DELETE FROM challenges WHERE challenge = ?", (found.challenge,)
-        )
+        connection.execute("DELETE FROM challenges WHERE challenge = ?", (found.value,))
     return found
 
 

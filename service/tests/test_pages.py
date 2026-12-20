@@ -10,7 +10,9 @@ from service_support import (
     MERGE_PAYLOAD,
     RUN_PAYLOAD,
     Authenticator,
+    Recorder,
     credential_json,
+    no_freshness,
     with_keys,
 )
 from starlette.testclient import TestClient
@@ -31,7 +33,7 @@ SCRIPT = '<script>alert("x")</script><b onclick="x()">gras</b>'
 
 @pytest.fixture
 def checked():
-    return []
+    return Recorder()
 
 
 @pytest.fixture
@@ -46,7 +48,7 @@ def client(fx):
     )
     config = load_config(write(with_keys(data, {"alice": [ALICE]})))
     app = build_human_app(
-        config, database, Journal(journal_stream), checked.append, lambda: now
+        config, database, Journal(journal_stream), checked, lambda: now
     )
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.1", "Origin": ORIGIN}
@@ -75,7 +77,7 @@ def _page(client, request) -> str:
 
 def test_r_ui_8_pages_need_a_session(data, write, database, journal_stream) -> None:
     config = load_config(write(with_keys(data, {"alice": [ALICE]})))
-    app = build_human_app(config, database, Journal(journal_stream), lambda r: None)
+    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
     anonymous = TestClient(app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.1"})
     for path in ("/", "/requests/018f3c1e-7b2a-7c4d-9e5f-0123456789ab"):
         response = anonymous.get(path, follow_redirects=False)

@@ -20,6 +20,8 @@ from angel_service.web.pages import detail, list_item
 COMMENT_LENGTH = 500
 DIGEST_BYTES = 32
 
+LOGIN_PATH = "/login"
+
 
 class SessionRoutes:
     """Login and logout (§9.3)."""
@@ -39,13 +41,13 @@ class SessionRoutes:
             The routes.
         """
         return [
-            Route("/login", self.login_page, methods=["GET"]),
+            Route(LOGIN_PATH, self.login_page, methods=["GET"]),
             Route("/api/login/options", self.login_options, methods=["POST"]),
             Route("/api/login", self.login, methods=["POST"]),
             Route("/api/logout", self.logout, methods=["POST"]),
         ]
 
-    async def login_page(self, _request: HttpRequest) -> Response:
+    def login_page(self, _request: HttpRequest) -> Response:
         """Show the login page.
 
         Returns:
@@ -145,7 +147,9 @@ class RequestRoutes:
             Route("/api/requests/{id}/reject", self.reject, methods=["POST"]),
         ]
 
-    async def index(self, request: HttpRequest) -> Response:
+    # async without await on purpose: a sync route would run in a thread pool and
+    # share the SQLite connection with the event loop (ken #1394).
+    async def index(self, request: HttpRequest) -> Response:  # NOSONAR
         """The list, as a page or as JSON for its refresh (§11.1).
 
         Args:
@@ -162,7 +166,7 @@ class RequestRoutes:
         if session is None and wants_json:
             raise ApiError(code="not_authenticated", message="connexion requise")
         if session is None:
-            return RedirectResponse("/login", status_code=303)
+            return RedirectResponse(LOGIN_PATH, status_code=303)
         now = self.human.clock()
         items = [list_item(found, now) for found in human_list(self.human.db)]
         if wants_json:
@@ -181,10 +185,10 @@ class RequestRoutes:
         """
         session = self.human.session(request)
         if session is None:
-            return RedirectResponse("/login", status_code=303)
+            return RedirectResponse(LOGIN_PATH, status_code=303)
         found = self.human.request(request.path_params["id"])
         if found.status == "pending":
-            self.human.freshness(found)
+            await self.human.freshness(found)
             found = self.human.request(found.id)
         context = detail(found, self.human.clock())
         context["user"] = session.user
@@ -236,7 +240,7 @@ class RequestRoutes:
         now = self.human.clock()
         self.human.limiter.check(key, now)
         found = self.human.request(request.path_params["id"])
-        self.human.freshness(found)
+        await self.human.freshness(found)
         try:
             assertion = parse_credential(body)
             self.human.approvals.approve(found.id, session, assertion, now)

@@ -131,6 +131,17 @@ def with_keys(data: dict, keys: dict[str, list[Authenticator]]) -> dict:
     return data
 
 
+class Recorder(list[object]):
+    """An asynchronous freshness hook that records the requests it sees."""
+
+    async def __call__(self, request: object) -> None:
+        self.append(request)
+
+
+async def no_freshness(_request: object) -> None:
+    """A freshness hook that does nothing."""
+
+
 RUN_PAYLOAD: dict = {
     "version": 1,
     "kind": "run",

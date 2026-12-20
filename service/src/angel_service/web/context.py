@@ -4,7 +4,7 @@ import dataclasses
 import datetime
 import sqlite3
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from starlette.requests import Request as HttpRequest
 
@@ -19,8 +19,8 @@ from angel_service.web.http import SESSION_COOKIE, ApiError, Limiter
 from angel_service.web.pages import Pages
 
 # Lot 4: refreshes the sources of a pending request and moves it to stale
-# when they changed (R-UI-6).
-Freshness = Callable[[Request], None]
+# when they changed (R-UI-6). Asynchronous: it asks svn and Semaphore UI.
+Freshness = Callable[[Request], Awaitable[None]]
 
 
 @dataclasses.dataclass

@@ -151,8 +151,9 @@ def test_r_sig_2_challenge_consumed_by_a_failed_attempt(
 def test_r_sig_2_challenge_of_another_session(approvals, reach, session, now) -> None:
     request = reach(Status.PENDING, 1)
     assertion = _sign(approvals, request, session(), now)
+    other = session()
     with pytest.raises(SignatureInvalidError, match="challenge inconnu"):
-        approvals.approve(request.id, session(), assertion, now)
+        approvals.approve(request.id, other, assertion, now)
 
 
 def test_t_sig_6_key_of_another_user(approvals, reach, session, now) -> None:
@@ -278,8 +279,9 @@ def test_t_sig_9_two_simultaneous_approvals(fx) -> None:
 
 def test_r_sig_3_payload_shown_differs(approvals, reach, session, now) -> None:
     request = reach(Status.PENDING, 1)
+    alice = session()
     with pytest.raises(PayloadMismatchError):
-        approvals.challenge(request.id, session(), bytes(32), now)
+        approvals.challenge(request.id, alice, bytes(32), now)
 
 
 @pytest.mark.parametrize("status", [Status.PREPARING, Status.REJECTED, Status.APPROVED])
@@ -287,13 +289,15 @@ def test_r_sig_2_challenge_only_while_pending(
     approvals, reach, session, now, status
 ) -> None:
     request = reach(status, 1)
+    alice = session()
     with pytest.raises(NotPendingError):
-        approvals.challenge(request.id, session(), bytes(32), now)
+        approvals.challenge(request.id, alice, bytes(32), now)
 
 
 def test_challenge_unknown_request(approvals, session, now) -> None:
+    unknown, alice = str(uuid.uuid4()), session()
     with pytest.raises(NotFoundError):
-        approvals.challenge(str(uuid.uuid4()), session(), bytes(32), now)
+        approvals.challenge(unknown, alice, bytes(32), now)
 
 
 def test_r_sig_5_unreadable_client_data_consumes(
@@ -341,14 +345,16 @@ def test_r_ses_2_reject_without_comment_and_twice(
 ) -> None:
     request = reach(Status.PENDING, 1)
     approvals.reject(request.id, session(), None, now)
+    alice = session()
     with pytest.raises(NotPendingError):
-        approvals.reject(request.id, session(), None, now)
+        approvals.reject(request.id, alice, None, now)
 
 
 def test_r_sta_3_reject_after_expiry(approvals, reach, session, now, ttl) -> None:
     request = reach(Status.PENDING, 1)
+    alice, later = session(), now + ttl
     with pytest.raises(NotPendingError):
-        approvals.reject(request.id, session(), None, now + ttl)
+        approvals.reject(request.id, alice, None, later)
 
 
 def test_r_sig_5_12_challenge_of_another_payload(

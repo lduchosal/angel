@@ -32,8 +32,9 @@ def key(request) -> Authenticator:
 
 
 def _refused(key: Authenticator, assertion, reason: str, stored: int = 0) -> None:
+    public_key = key.public_key()
     with pytest.raises(SignatureInvalidError, match=reason):
-        verify_assertion(assertion, EXPECTED, key.public_key(), stored)
+        verify_assertion(assertion, EXPECTED, public_key, stored)
 
 
 def test_r_sig_5_valid(key: Authenticator) -> None:
@@ -65,8 +66,9 @@ def test_t_sig_3_login_signature_as_approval(key: Authenticator) -> None:
         EXPECTED, challenge=approval_challenge(_UUID, bytes(32), nonce)
     )
     assertion = key.sign(login_challenge(nonce))
+    public_key = key.public_key()
     with pytest.raises(SignatureInvalidError, match="challenge différent"):
-        verify_assertion(assertion, expected, key.public_key(), 0)
+        verify_assertion(assertion, expected, public_key, 0)
 
 
 @pytest.mark.parametrize(
@@ -117,8 +119,9 @@ def test_r_sig_5_10_signature(key: Authenticator) -> None:
 
 def test_r_sig_5_10_other_key(key: Authenticator) -> None:
     other = Authenticator(algorithm=key.algorithm)
+    assertion, public_key = key.sign(CHALLENGE), other.public_key()
     with pytest.raises(SignatureInvalidError, match="webauthn"):
-        verify_assertion(key.sign(CHALLENGE), EXPECTED, other.public_key(), 0)
+        verify_assertion(assertion, EXPECTED, public_key, 0)
 
 
 @pytest.mark.parametrize(
@@ -133,8 +136,9 @@ def test_r_sig_5_10_other_key(key: Authenticator) -> None:
     ids=["es384", "es256-on-p384", "rs256", "ed448", "es256-as-okp"],
 )
 def test_r_sig_5_9_algorithm(key: Authenticator, cose) -> None:
+    assertion, public_key = key.sign(CHALLENGE), cbor2.dumps(cose)
     with pytest.raises(SignatureInvalidError, match="algorithme"):
-        verify_assertion(key.sign(CHALLENGE), EXPECTED, cbor2.dumps(cose), 0)
+        verify_assertion(assertion, EXPECTED, public_key, 0)
 
 
 @pytest.mark.parametrize(
@@ -153,8 +157,9 @@ def test_r_sig_5_9_algorithm(key: Authenticator, cose) -> None:
     ],
 )
 def test_r_sig_5_9_malformed_key(key: Authenticator, public_key) -> None:
+    assertion = key.sign(CHALLENGE)
     with pytest.raises(SignatureInvalidError, match="clé publique illisible"):
-        verify_assertion(key.sign(CHALLENGE), EXPECTED, public_key, 0)
+        verify_assertion(assertion, EXPECTED, public_key, 0)
 
 
 def test_authenticator_data_too_short(key: Authenticator) -> None:

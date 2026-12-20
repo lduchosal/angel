@@ -62,7 +62,7 @@ def enroll_routes(pages: Pages, config: Config) -> list[Route]:
     """
     users = {user.name: user for user in config.users}
 
-    async def enroll_page(_request: Request) -> Response:
+    def enroll_page(_request: Request) -> Response:
         """Show the enrollment page.
 
         Returns:

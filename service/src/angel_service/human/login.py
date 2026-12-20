@@ -158,7 +158,7 @@ class Logins:
         user, credential = owner
         count = verify_assertion(
             assertion,
-            Expected(found.challenge, self._config.origin, self._config.rp_id),
+            Expected(found.value, self._config.origin, self._config.rp_id),
             credential.public_key,
             stored_count(self._db, credential),
         )

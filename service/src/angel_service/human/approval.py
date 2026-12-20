@@ -196,7 +196,7 @@ class Approvals:
         credential, current, consumed = self._check(found, binding, assertion, now)
         count = verify_assertion(
             assertion,
-            Expected(consumed.challenge, self._config.origin, self._config.rp_id),
+            Expected(consumed.value, self._config.origin, self._config.rp_id),
             credential.public_key,
             stored_count(self._db, credential),
         )
@@ -260,7 +260,7 @@ class Approvals:
         expected = approval_challenge(
             uuid.UUID(binding.request_id), current.payload_sha256, found.nonce
         )
-        if not hmac.compare_digest(expected, found.challenge):
+        if not hmac.compare_digest(expected, found.value):
             message = "le challenge porte sur un autre payload"
             raise SignatureInvalidError(message)
         return owner[1], current, found

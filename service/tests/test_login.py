@@ -100,15 +100,17 @@ def test_r_ses_7_twenty_challenges_per_address(logins, database, now) -> None:
         ).fetchall()
     )
     assert counts == {ADDRESS: 20, "192.0.2.99": 1}
+    replayed = ALICE.sign(b64url_decode(first["challenge"]))
     with pytest.raises(SignatureInvalidError, match="inconnu"):
-        logins.login(ADDRESS, ALICE.sign(b64url_decode(first["challenge"])), now)
+        logins.login(ADDRESS, replayed, now)
 
 
 def test_login_challenge_expired(logins, now, journal_stream) -> None:
     options = logins.options(ADDRESS, now)
     assertion = ALICE.sign(b64url_decode(options["challenge"]))
+    later = now + datetime.timedelta(seconds=120)
     with pytest.raises(SignatureInvalidError, match="expiré"):
-        logins.login(ADDRESS, assertion, now + datetime.timedelta(seconds=120))
+        logins.login(ADDRESS, assertion, later)
     last = json.loads(journal_stream.getvalue().splitlines()[-1])
     assert (last["event"], last["details"]["client_address"]) == (
         "login.failed",

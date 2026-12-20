@@ -6,7 +6,14 @@ import copy
 import datetime
 
 import pytest
-from service_support import RUN_PAYLOAD, Authenticator, credential_json, with_keys
+from service_support import (
+    RUN_PAYLOAD,
+    Authenticator,
+    Recorder,
+    credential_json,
+    no_freshness,
+    with_keys,
+)
 from starlette.testclient import TestClient
 
 from angel_service.config import load_config
@@ -37,7 +44,7 @@ def config(data, write):
 
 @pytest.fixture
 def checked():
-    return []
+    return Recorder()
 
 
 @pytest.fixture
@@ -47,9 +54,7 @@ def clock(now):
 
 @pytest.fixture
 def app(config, database, journal_stream, checked, clock):
-    return build_human_app(
-        config, database, Journal(journal_stream), checked.append, clock
-    )
+    return build_human_app(config, database, Journal(journal_stream), checked, clock)
 
 
 @pytest.fixture
@@ -336,7 +341,7 @@ def test_r_enr_2_enroll_options(data, write, database, journal_stream, now) -> N
     data = with_keys(data, {"alice": [ALICE]})
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(config, database, Journal(journal_stream), lambda r: None)
+    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )

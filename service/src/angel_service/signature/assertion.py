@@ -8,7 +8,6 @@ counter (7, 8, 10, 11), which are also checked here for the flags.
 """
 
 import base64
-import binascii
 import dataclasses
 import hashlib
 import hmac
@@ -31,6 +30,10 @@ _KTY, _ALG, _CRV, _X, _Y = 1, 3, -1, -2, -3
 _ES256 = (2, -7, 1)  # EC2, ES256, P-256
 _EDDSA = (1, -8, 6)  # OKP, EdDSA, Ed25519
 _COORDINATE = 32
+_COORDINATES: dict[tuple[object, object, object], tuple[int, ...]] = {
+    _EDDSA: (_X,),
+    _ES256: (_X, _Y),
+}
 
 
 class SignatureInvalidError(Exception):
@@ -70,7 +73,7 @@ def b64url_decode(value: str) -> bytes:
     """
     try:
         data = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except (binascii.Error, ValueError):
+    except ValueError:  # binascii.Error included
         message = "base64url invalide"
         raise SignatureInvalidError(message) from None
     if b64url_encode(data) != value:
@@ -252,8 +255,8 @@ def _check_algorithm(public_key: bytes) -> None:
         message = "clé publique illisible"
         raise SignatureInvalidError(message)
     shape = (key.get(_KTY), key.get(_ALG), key.get(_CRV))
-    coordinates = [_X] if shape == _EDDSA else [_X, _Y] if shape == _ES256 else []
-    if not coordinates:
+    coordinates = _COORDINATES.get(shape)
+    if coordinates is None:
         message = f"algorithme {key.get(_ALG)} refusé"
         raise SignatureInvalidError(message)
     if any(
