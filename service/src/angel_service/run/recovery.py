@@ -61,7 +61,10 @@ async def recover(runs: Runs) -> int:
     found = await context.worker.run(open_requests, context.worker.connection)
     acted = 0
     for request in found:
-        action = await _SETTLE[request.status](runs, request, now)
+        if request.status == Status.RUNNING:
+            action = _running(runs, request)
+        else:
+            action = await _SETTLE[request.status](runs, request, now)
         if action is None:
             continue
         acted += 1
@@ -154,7 +157,7 @@ async def _approved(runs: Runs, request: Open, now: datetime.datetime) -> str | 
     return "failed"
 
 
-async def _running(runs: Runs, request: Open, _now: datetime.datetime) -> str | None:
+def _running(runs: Runs, request: Open) -> str | None:
     """A dispatched run: followed, its task searched first if unrecorded.
 
     Args:
@@ -170,10 +173,9 @@ async def _running(runs: Runs, request: Open, _now: datetime.datetime) -> str | 
     return "followed"
 
 
-# The table of R-REC-1, by state.
+# The table of R-REC-1, by state; running requests are taken up by _running.
 _SETTLE = {
     Status.PREPARING: _preparing,
     Status.PENDING: _pending,
     Status.APPROVED: _approved,
-    Status.RUNNING: _running,
 }
