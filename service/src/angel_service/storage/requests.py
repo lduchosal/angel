@@ -36,7 +36,7 @@ _FREEZE = (
 # From pending, to expired only once expired, elsewhere only before (R-STA-3).
 _TRANSITION = (
     "UPDATE requests SET status = :end, updated_at = :now,"
-    " error_code = :code, error_details = :details"
+    " error_code = :code, error_details = :details, error_message = :message"
     " WHERE id = :id AND status = :start"
     " AND (:start != 'pending' OR (:end = 'expired') = (expires_at <= :now))"
 )
@@ -215,6 +215,7 @@ class RequestStore:
             "now": stamp(now),
             "code": code,
             "details": canonical_bytes(failure.details) if failure else None,
+            "message": failure.message if failure else None,
             "id": request_id,
             "start": start,
         }

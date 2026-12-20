@@ -626,7 +626,7 @@ Ils apparaissent dans `error.code` ou `result.warnings` d'une demande, jamais co
 
 | État | Codes |
 |---|---|
-| `refused` | tout code de 10.3 levé par la préparation, `prepare_timeout`, `interrupted` |
+| `refused` | tout code de 10.3 levé par la préparation, `prepare_timeout`, `interrupted`, `duplicate_pending` |
 | `stale` | `source_changed`, avec dans `details` la liste des champs du payload qui diffèrent |
 | `failed`, avant l'exécution | `svn_error`, `semaphore_error`, `interrupted` |
 | `failed`, run | `task_rejected` (refus de Semaphore), `params_mismatch`, `task_failed`, `task_stopped` |

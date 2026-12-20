@@ -71,10 +71,13 @@ class Svn:
                 process.communicate(), self._config.timeout_seconds
             )
         except TimeoutError:
-            process.kill()
-            await process.wait()
             message = f"svn {arguments[0]} : délai dépassé"
             raise SvnError(message) from None
+        finally:
+            # Timed out, or the preparation was cancelled: svn must not outlive it.
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
         if process.returncode != 0:
             message = f"svn {arguments[0]} a échoué"
             raise SvnError(message)

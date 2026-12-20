@@ -5,10 +5,11 @@ import dataclasses
 from angel_service.signature.canonical import load_canonical
 from angel_service.state import Status
 
+# Every query read by from_row selects these columns, in this order.
 SELECT_BY_ID = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
     " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
-    " decided_by, decision_comment FROM requests WHERE id = ?"
+    " decided_by, decision_comment, error_message FROM requests WHERE id = ?"
 )
 
 
@@ -45,7 +46,7 @@ class PayloadMismatchError(StoreError):
 class DuplicatePendingError(StoreError):
     """The agent has a pending request with the same payload (R-REQ-3)."""
 
-    code = "not_pending"
+    code = "duplicate_pending"
 
     def __init__(self, existing: str) -> None:
         """Name the existing request.
@@ -70,10 +71,11 @@ class NewRequest:
 
 @dataclasses.dataclass(frozen=True)
 class Failure:
-    """Code of §10.4 and its details, for refused, stale or failed."""
+    """Code of §10.3 or §10.4, its details and message, for refused, stale or failed."""
 
     code: str
     details: dict[str, object] = dataclasses.field(default_factory=dict)
+    message: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -133,11 +135,12 @@ def from_row(row: tuple[object, ...]) -> Request:
         The request.
     """
     rid, kind, agent, task, reason, status, payload, digest, code, details = row[:10]
-    created_at, updated_at, pending_at, expires_at, decided_by, comment = row[10:]
+    created_at, updated_at, pending_at, expires_at, decided_by, comment = row[10:16]
     failure = None
     if isinstance(code, str) and isinstance(details, bytes):
         loaded = load_canonical(details)
-        failure = Failure(code, loaded if isinstance(loaded, dict) else {})
+        message = row[16] if isinstance(row[16], str) else None
+        failure = Failure(code, loaded if isinstance(loaded, dict) else {}, message)
     return Request(
         id=str(rid),
         kind=str(kind),

@@ -1,6 +1,4 @@
-"""The application of agent.sock (§10.1); only its health route so far."""
-
-import sqlite3
+"""The application of agent.sock (§10.1)."""
 
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
@@ -9,49 +7,59 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp
 
-from angel_service import __version__
-from angel_service.storage.database import transaction
-from angel_service.storage.worker import Worker
+from angel_service.agent.context import AgentSide
+from angel_service.agent.routes import AgentRoutes
+from angel_service.codes import HTTP_STATUS
+from angel_service.refusal import Refusal
+from angel_service.storage.records import StoreError
 from angel_service.web.http import ApiError
 
 HTTP_NOT_FOUND = 404
+REQUEST = "/v1/requests/{request_id}"
 
 
-def _writable(connection: sqlite3.Connection) -> None:
-    """Take the write lock of the database and read it, then let go (R-OPS-3).
-
-    Args:
-        connection: the database.
-    """
-    with transaction(connection):
-        connection.execute("SELECT count(*) FROM requests").fetchone()
-
-
-def build_agent_app(worker: Worker) -> ASGIApp:
+def build_agent_app(side: AgentSide) -> ASGIApp:
     """Build the application of agent.sock.
 
     Args:
-        worker: the database and its thread, shared with human.sock.
+        side: configuration, database and background work.
 
     Returns:
         The ASGI application.
     """
+    routes = AgentRoutes(side)
+    table = [
+        Route("/v1/requests", routes.deposit, methods=["POST"]),
+        Route("/v1/requests", routes.listing, methods=["GET"]),
+        Route(REQUEST, routes.state, methods=["GET"]),
+        Route(f"{REQUEST}/output", routes.output, methods=["GET"]),
+        Route(f"{REQUEST}/cancel", routes.cancel, methods=["POST"]),
+        Route("/v1/health", routes.health, methods=["GET"]),
+    ]
+    handlers = {
+        HTTPException: _http_error,
+        Refusal: _refused,
+        StoreError: _refused,
+        ApiError: _refused,
+    }
+    return Starlette(routes=table, exception_handlers=handlers)
 
-    async def health(_request: HttpRequest) -> Response:
-        """Say whether the database accepts a write (R-OPS-3).
 
-        Returns:
-            200 with the version, or 503 if the database cannot be written.
-        """
-        try:
-            await worker.run(_writable, worker.connection)
-        except sqlite3.Error:
-            body = {"status": "error", "version": __version__, "database": "error"}
-            return JSONResponse(body, status_code=503)
-        return JSONResponse({"status": "ok", "version": __version__, "database": "ok"})
+def _refused(_request: HttpRequest, exc: Exception) -> Response:
+    """Answer a refusal in the JSON form of §10, with the status of §10.3.
 
-    routes = [Route("/v1/health", health, methods=["GET"])]
-    return Starlette(routes=routes, exception_handlers={HTTPException: _http_error})
+    Args:
+        exc: a Refusal, a StoreError or an ApiError.
+
+    Returns:
+        The error.
+    """
+    if isinstance(exc, Refusal):
+        code, details = exc.code, exc.details
+    else:
+        code, details = getattr(exc, "code", "invalid_request"), {}
+    body = {"error": {"code": code, "message": str(exc), "details": details}}
+    return JSONResponse(body, status_code=HTTP_STATUS[code])
 
 
 def _http_error(_request: HttpRequest, exc: Exception) -> Response:

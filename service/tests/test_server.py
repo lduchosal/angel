@@ -15,16 +15,15 @@ import time
 from pathlib import Path
 
 import pytest
+from agent_support import serving
 from service_support import unix_get
 from starlette.testclient import TestClient
 
-from angel_service.agent.app import build_agent_app
 from angel_service.config import load_config
 from angel_service.journal import Journal
 from angel_service.main import main
 from angel_service.server import SocketError, bind_socket, quiet_server
 from angel_service.service import run_service
-from angel_service.storage.database import open_database
 from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
 
@@ -43,6 +42,8 @@ def run_dir():
 def service_config(data, write, run_dir, group):
     data["server"]["agent_socket"] = str(run_dir / "agent.sock")
     data["server"]["human_socket"] = str(run_dir / "human.sock")
+    # Health tests Semaphore: a closed port of this machine, never the network.
+    data["semaphore"]["url"] = "https://127.0.0.1:1"
     return write(data)
 
 
@@ -141,24 +142,15 @@ def test_r_rec_5_servers_leave_signals_alone() -> None:
 # -- the applications --------------------------------------------------------
 
 
-def test_r_ops_3_health(database) -> None:
-    client = TestClient(build_agent_app(Worker(database)), base_url="http://angel")
-    response = client.get("/v1/health")
-    assert response.status_code == 200
-    assert response.json()["database"] == "ok"
-
-
-def test_r_ops_3_health_database_unusable(state_dir: Path) -> None:
-    connection = open_database(state_dir)
-    connection.close()
-    client = TestClient(build_agent_app(Worker(connection)), base_url="http://angel")
-    response = client.get("/v1/health")
-    assert (response.status_code, response.json()["status"]) == (503, "error")
-
-
-def test_t_api_1_routes_kept_apart(config_file, database, journal_stream) -> None:
+def test_t_api_1_routes_kept_apart(
+    config_file, state_dir, database, journal_stream
+) -> None:
     config = load_config(config_file)
-    agent = TestClient(build_agent_app(Worker(database)), base_url="http://angel")
+    with serving(config_file, state_dir) as api:
+        _routes_kept_apart(api.client, config, database, journal_stream)
+
+
+def _routes_kept_apart(agent, config, database, journal_stream) -> None:
     human = TestClient(
         build_human_app(config, Worker(database), Journal(journal_stream), _ignore),
         base_url=ORIGIN,

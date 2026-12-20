@@ -37,6 +37,8 @@ CREATE TABLE requests (
     expires_at TEXT,
     decided_by TEXT,
     decision_comment TEXT CHECK (length(decision_comment) BETWEEN 1 AND 500),
+    error_message TEXT CHECK (length(error_message) BETWEEN 1 AND 500),
+    CHECK (error_message IS NULL OR error_code IS NOT NULL),
     CHECK (decided_by IS NULL OR status IN (
         'approved', 'running', 'done', 'failed', 'unknown', 'rejected'
     )),

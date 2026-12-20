@@ -8,6 +8,7 @@ import json
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from angel_service.codes import HTTP_STATUS
 from angel_service.signature.assertion import (
     Assertion,
     SignatureInvalidError,
@@ -18,19 +19,6 @@ BODY_LIMIT = 64 * 1024
 SESSION_COOKIE = "__Host-angel_session"
 FAILURES_ALLOWED = 10
 WINDOW = datetime.timedelta(seconds=60)
-
-_STATUS = {
-    "invalid_request": 400,
-    "not_authenticated": 401,
-    "signature_invalid": 401,
-    "origin_invalid": 403,
-    "not_found": 404,
-    "not_pending": 409,
-    "payload_mismatch": 409,
-    "body_too_large": 413,
-    "too_many_pending": 429,
-    "too_many_attempts": 429,
-}
 
 
 class ApiError(Exception):
@@ -54,7 +42,7 @@ class ApiError(Exception):
             ``{"error": {"code", "message", "details"}}`` with its HTTP status.
         """
         body = {"error": {"code": self.code, "message": self.message, "details": {}}}
-        return JSONResponse(body, status_code=_STATUS[self.code])
+        return JSONResponse(body, status_code=HTTP_STATUS[self.code])
 
 
 def client_address(request: Request) -> str:
@@ -92,6 +80,21 @@ async def read_json(request: Request, origin: str) -> dict[str, object]:
     """
     if request.headers.get("origin") != origin:
         raise ApiError(code="origin_invalid", message="origine de la requête refusée")
+    return await read_object(request)
+
+
+async def read_object(request: Request) -> dict[str, object]:
+    """Read a JSON object of 64 KiB at most (§10).
+
+    Args:
+        request: the request.
+
+    Returns:
+        The JSON object of the body; an empty body is an empty object.
+
+    Raises:
+        ApiError: other content type, body over 64 KiB, or not a JSON object.
+    """
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/json":
         raise ApiError(

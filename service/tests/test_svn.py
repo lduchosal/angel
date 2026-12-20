@@ -1,6 +1,7 @@
 """The svn command against a real repository served by svnserve (§3.1, §15)."""
 
 import asyncio
+import os
 import shutil
 import socket
 import subprocess
@@ -135,3 +136,22 @@ def test_svn_environment_and_arguments(tmp_path: Path, monkeypatch) -> None:
         "/usr/bin/ssh -o BatchMode=yes|C|||--non-interactive info --show-item"
         " last-changed-revision svn+ssh://svn@svn.example.org/playbooks/trunk"
     )
+
+
+def test_svn_killed_when_cancelled(tmp_path: Path) -> None:
+    repository = Repository("playbooks", "svn://127.0.0.1:1/playbooks", "trunk")
+    pid_file = tmp_path / "pid"
+    config = _config(_script(tmp_path, f"echo $$ > {pid_file}\nexec sleep 30"))
+
+    async def scenario() -> None:
+        task = asyncio.create_task(Svn(config).last_changed_revision(repository))
+        while not pid_file.exists() or not pid_file.read_text(encoding="utf-8"):
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(scenario())
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)

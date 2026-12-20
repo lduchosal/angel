@@ -6,16 +6,49 @@ from pathlib import Path
 
 from angel_service import __version__
 from angel_service.agent.app import build_agent_app
+from angel_service.agent.context import AgentSide
+from angel_service.agent.health import Probe
+from angel_service.agent.preparation import Preparations
+from angel_service.clock import utc_now
 from angel_service.config import Config
 from angel_service.journal import Event, Journal
+from angel_service.run.prepare import Sources
 from angel_service.server import bind_socket, serve
+from angel_service.sources.semaphore import Semaphore
+from angel_service.sources.svn import Svn
 from angel_service.storage.records import Request
 from angel_service.storage.worker import Worker
-from angel_service.web.app import build_human_app
+from angel_service.web.app import build_human_app, request_store
 
 
 async def _not_checked_yet(_request: Request) -> None:
     """The freshness check of R-UI-6 arrives with step 4 of lot 4 (ken #1397)."""
+
+
+def agent_side(
+    config: Config, worker: Worker, journal: Journal, sources: Sources
+) -> AgentSide:
+    """What agent.sock needs: requests, preparations and health probes.
+
+    Args:
+        config: the valid configuration.
+        worker: the database thread.
+        journal: where events are written.
+        sources: Semaphore and svn.
+
+    Returns:
+        The shared state of the agent routes.
+    """
+    store = request_store(worker.connection, journal, config.approval)
+    code = next(
+        r for r in config.repositories if r.name == config.semaphore.code_repository
+    )
+    probes = {
+        "svn": Probe(lambda: sources.svn.last_changed_revision(code)),
+        "semaphore": Probe(lambda: sources.semaphore.get("/templates")),
+    }
+    preparations = Preparations(worker, store, sources, utc_now)
+    return AgentSide(config, worker, store, preparations, probes, utc_now)
 
 
 async def run_service(
@@ -29,6 +62,8 @@ async def run_service(
         journal: where events are written.
     """
     worker = Worker(connection)
+    sources = Sources(config, Semaphore(config.semaphore), Svn(config.svn))
+    side = agent_side(config, worker, journal, sources)
     server = config.server
     wanted = [
         (server.agent_socket, server.agent_socket_group),
@@ -38,12 +73,16 @@ async def run_service(
     try:
         for path, group in wanted:
             created.append((path, bind_socket(path, group)))
-        agent = build_agent_app(worker)
+        agent = build_agent_app(side)
         human = build_human_app(config, worker, journal, _not_checked_yet)
         journal.emit(Event.SERVICE_STARTED, details={"version": __version__})
         await serve([(agent, created[0][1]), (human, created[1][1])])
         journal.emit(Event.SERVICE_STOPPED, details={"version": __version__})
     finally:
+        await side.preparations.stop()
+        for probe in side.probes.values():
+            await probe.stop()
+        await sources.semaphore.close()
         for path, sock in created:
             sock.close()
             path.unlink(missing_ok=True)
