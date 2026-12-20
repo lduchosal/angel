@@ -118,3 +118,11 @@ paths = ["service", "mcp", "cli", "scripts"]
 # rule = "..."
 # files = ["..."]
 # reason = "... — issue #N"
+
+# Accordée par le mainteneur le 20 décembre 2026 (ken #1391), après lecture
+# du fichier : uniquement des tables littérales construites par array().
+[[tool.angel.guarddog.allow]]
+package = "idna"
+rule = "threat-runtime-obfuscation-unicode"
+files = ["idna/uts46data.py"]
+reason = "table de correspondance Unicode d'UTS #46 : les caractères non ASCII sont les données — ken #1391"
