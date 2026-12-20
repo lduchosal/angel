@@ -10,7 +10,8 @@ FINISHED_SHOWN = 100
 # 100 last finished ones, newest at the top.
 _LIST = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
-    " error_code, error_details, created_at, updated_at, pending_at, expires_at"
+    " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
+    " decided_by, decision_comment"
     " FROM requests WHERE status IN ('preparing', 'pending', 'approved', 'running')"
     " OR id IN (SELECT id FROM requests WHERE status NOT IN"
     " ('preparing', 'pending', 'approved', 'running')"

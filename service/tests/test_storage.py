@@ -148,6 +148,36 @@ def test_r_req_2_identity_frozen(
         database.execute(statement, (request.id,))
 
 
+@pytest.mark.parametrize(
+    ("status", "statement"),
+    [
+        (Status.PENDING, "UPDATE requests SET decided_by = 'x' WHERE id = ?"),
+        (Status.REJECTED, "UPDATE requests SET decided_by = 'x' WHERE id = ?"),
+        (Status.REJECTED, "UPDATE requests SET decision_comment = 'x' WHERE id = ?"),
+        (Status.APPROVED, "UPDATE requests SET decided_by = 'x' WHERE id = ?"),
+    ],
+)
+def test_decision_written_only_when_leaving_pending(
+    database: sqlite3.Connection, reach, status, statement
+) -> None:
+    request = reach(status, 1)
+    with pytest.raises(sqlite3.IntegrityError, match="décision écrite"):
+        database.execute(statement, (request.id,))
+
+
+@pytest.mark.parametrize(
+    ("by", "comment"), [(None, "non"), ("alice", ""), ("alice", "x" * 501)]
+)
+def test_decision_checked(database: sqlite3.Connection, reach, by, comment) -> None:
+    request = reach(Status.PENDING, 1)
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        database.execute(
+            "UPDATE requests SET status = 'rejected', decided_by = ?,"
+            " decision_comment = ? WHERE id = ?",
+            (by, comment, request.id),
+        )
+
+
 def test_r_sta_1_pending_needs_a_payload(database: sqlite3.Connection, reach) -> None:
     request = reach(Status.PREPARING, 1)
     with pytest.raises(sqlite3.IntegrityError, match="CHECK"):

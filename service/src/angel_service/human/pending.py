@@ -53,22 +53,28 @@ def leave_pending(
     request_id: str,
     end: Status,
     now: datetime.datetime,
+    decision: tuple[str, str | None],
 ) -> None:
     """Leave pending, in the open transaction, only before expiry (R-STA-2).
+
+    Who decided, and the comment of a rejection, are written on the request
+    in the same statement.
 
     Args:
         connection: inside a transaction.
         request_id: the request.
         end: approved or rejected.
         now: the current time.
+        decision: the human who decided, and the comment, if any.
 
     Raises:
         NotPendingError: the request changed meanwhile.
     """
     cursor = connection.execute(
-        "UPDATE requests SET status = ?, updated_at = ?"
+        "UPDATE requests SET status = ?, updated_at = ?, decided_by = ?,"
+        " decision_comment = ?"
         " WHERE id = ? AND status = 'pending' AND expires_at > ?",
-        (end, stamp(now), request_id, stamp(now)),
+        (end, stamp(now), *decision, request_id, stamp(now)),
     )
     if cursor.rowcount != 1:
         message = "la demande a changé pendant l'opération"

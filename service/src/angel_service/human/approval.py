@@ -170,7 +170,13 @@ class Approvals:
             details["comment"] = comment
         with transaction(self._db):
             current = signable(self._db, request_id, now)
-            leave_pending(self._db, request_id, Status.REJECTED, now)
+            leave_pending(
+                self._db,
+                request_id,
+                Status.REJECTED,
+                now,
+                (session.user, comment or None),
+            )
             record(self._db, Event.REQUEST_STATE_CHANGED, request_id, details, now)
         subject = Subject(request_id=request_id, agent=current.agent, user=session.user)
         self._journal.emit(Event.REQUEST_STATE_CHANGED, subject, details=details)
@@ -218,7 +224,9 @@ class Approvals:
                 stamp(now),
             ),
         )
-        leave_pending(self._db, binding.request_id, Status.APPROVED, now)
+        leave_pending(
+            self._db, binding.request_id, Status.APPROVED, now, (binding.user, None)
+        )
         details = change_details(Status.PENDING, Status.APPROVED, None)
         details["by"] = binding.user
         record(self._db, Event.REQUEST_STATE_CHANGED, binding.request_id, details, now)

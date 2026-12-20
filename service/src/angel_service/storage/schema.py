@@ -35,6 +35,12 @@ CREATE TABLE requests (
     updated_at TEXT NOT NULL,
     pending_at TEXT,
     expires_at TEXT,
+    decided_by TEXT,
+    decision_comment TEXT CHECK (length(decision_comment) BETWEEN 1 AND 500),
+    CHECK (decided_by IS NULL OR status IN (
+        'approved', 'running', 'done', 'failed', 'unknown', 'rejected'
+    )),
+    CHECK (decision_comment IS NULL OR (decided_by IS NOT NULL AND status = 'rejected')),
     CHECK ((payload IS NULL) = (payload_sha256 IS NULL)),
     CHECK ((payload IS NULL) = (pending_at IS NULL)),
     CHECK ((payload IS NULL) = (expires_at IS NULL)),
@@ -80,6 +86,11 @@ CREATE TRIGGER requests_identity_frozen
 BEFORE UPDATE OF id, kind, agent, task, reason, submission, submission_sha256,
     created_at ON requests
 BEGIN SELECT RAISE(ABORT, 'champ non modifiable'); END;
+
+CREATE TRIGGER requests_decision_frozen
+BEFORE UPDATE OF decided_by, decision_comment ON requests
+WHEN OLD.status <> 'pending' OR NEW.status NOT IN ('approved', 'rejected')
+BEGIN SELECT RAISE(ABORT, 'décision écrite seulement en quittant pending'); END;
 
 CREATE TRIGGER requests_kept BEFORE DELETE ON requests
 BEGIN SELECT RAISE(ABORT, 'demande conservée'); END;

@@ -21,7 +21,7 @@ from angel_service.web.views import _json, merge_view, run_view
 def test_leave_pending_refuses_another_state(database, reach, now) -> None:
     request = reach(Status.REJECTED, 1)
     with pytest.raises(NotPendingError), transaction(database):
-        leave_pending(database, request.id, Status.APPROVED, now)
+        leave_pending(database, request.id, Status.APPROVED, now, ("alice", None))
 
 
 @pytest.mark.parametrize("middleware", [SecurityHeaders, ClientAddress])

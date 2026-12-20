@@ -7,8 +7,8 @@ from angel_service.state import Status
 
 SELECT_BY_ID = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
-    " error_code, error_details, created_at, updated_at, pending_at, expires_at"
-    " FROM requests WHERE id = ?"
+    " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
+    " decided_by, decision_comment FROM requests WHERE id = ?"
 )
 
 
@@ -93,6 +93,8 @@ class Request:
     updated_at: str
     pending_at: str | None
     expires_at: str | None
+    decided_by: str | None = None
+    decision_comment: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -131,7 +133,7 @@ def from_row(row: tuple[object, ...]) -> Request:
         The request.
     """
     rid, kind, agent, task, reason, status, payload, digest, code, details = row[:10]
-    created_at, updated_at, pending_at, expires_at = row[10:]
+    created_at, updated_at, pending_at, expires_at, decided_by, comment = row[10:]
     failure = None
     if isinstance(code, str) and isinstance(details, bytes):
         loaded = load_canonical(details)
@@ -150,4 +152,6 @@ def from_row(row: tuple[object, ...]) -> Request:
         updated_at=str(updated_at),
         pending_at=pending_at if isinstance(pending_at, str) else None,
         expires_at=expires_at if isinstance(expires_at, str) else None,
+        decided_by=decided_by if isinstance(decided_by, str) else None,
+        decision_comment=comment if isinstance(comment, str) else None,
     )

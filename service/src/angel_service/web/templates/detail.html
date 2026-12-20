@@ -7,6 +7,7 @@
 <p class="alert">Caractères invisibles ou bidirectionnels remplacés par leur code, par exemple ⟨U+202E⟩ : lisez avec attention.</p>
 {% endif %}
 <p class="state">État : <strong>{{ request.status_label }}</strong>{% if error %} ({{ error }}){% endif %}</p>
+{% if decided_by %}<p class="decision">{{ "Refusée" if request.status == "rejected" else "Approuvée" }} par <strong>{{ decided_by }}</strong>{% if decision_comment %} : « {{ decision_comment }} »{% endif %}</p>{% endif %}
 
 {% if run %}
 <h1>Exécuter <strong>{{ run.template }}</strong> sur <strong>{{ run.targets }}</strong> en <strong>{{ "modification réelle" if run.real else "simulation" }}</strong></h1>

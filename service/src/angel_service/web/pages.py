@@ -116,6 +116,10 @@ def detail(request: Request, now: datetime.datetime) -> dict[str, object]:
         "created_at": request.created_at,
         "expires_at": request.expires_at or "",
         "error": show(request.error.code) if request.error else "",
+        "decided_by": show(request.decided_by) if request.decided_by else "",
+        "decision_comment": (
+            show(request.decision_comment) if request.decision_comment else ""
+        ),
         "payload_sha256": (
             request.payload_sha256.hex() if request.payload_sha256 else ""
         ),

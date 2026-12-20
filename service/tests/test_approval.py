@@ -88,6 +88,8 @@ def test_r_sig_5_approved(fx) -> None:
     assertion = _sign(approvals, request, alice, now)
     approvals.approve(request.id, alice, assertion, now)
     assert _status(store, request) is Status.APPROVED
+    stored = store.get(request.id)
+    assert (stored.decided_by, stored.decision_comment) == ("alice", None)
     row = database.execute(
         "SELECT user, credential_id, public_key, authenticator_data,"
         " client_data_json, signature, length(nonce), payload_sha256"
@@ -326,6 +328,8 @@ def test_r_ses_2_reject(fx) -> None:
     request = reach(Status.PENDING, 1)
     approvals.reject(request.id, session("bob"), "pas maintenant", now)
     assert _status(store, request) is Status.REJECTED
+    stored = store.get(request.id)
+    assert (stored.decided_by, stored.decision_comment) == ("bob", "pas maintenant")
     (details,) = database.execute(
         "SELECT details FROM events WHERE request_id = ? ORDER BY id DESC LIMIT 1",
         (request.id,),
@@ -340,11 +344,18 @@ def test_r_ses_2_reject(fx) -> None:
     assert (last["user"], last["details"]["by"]) == ("bob", "bob")
 
 
-def test_r_ses_2_reject_without_comment_and_twice(
-    approvals, reach, session, now
-) -> None:
+def test_r_ses_2_reject_without_comment_and_twice(fx) -> None:
+    approvals, reach, session, now, store = (
+        fx.approvals,
+        fx.reach,
+        fx.session,
+        fx.now,
+        fx.store,
+    )
     request = reach(Status.PENDING, 1)
-    approvals.reject(request.id, session(), None, now)
+    approvals.reject(request.id, session(), "", now)
+    stored = store.get(request.id)
+    assert (stored.decided_by, stored.decision_comment) == ("alice", None)
     alice = session()
     with pytest.raises(NotPendingError):
         approvals.reject(request.id, alice, None, now)

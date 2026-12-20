@@ -10,8 +10,10 @@ import copy
 import datetime
 import sqlite3
 
+from angel_service.human.pending import leave_pending
 from angel_service.journal import Journal
 from angel_service.state import Status
+from angel_service.storage.database import transaction
 from angel_service.storage.records import Failure, NewRequest
 from angel_service.storage.requests import RequestStore
 
@@ -163,7 +165,9 @@ def seed(
     rejected = _deposit(
         store, RUN | {"task": "1403"}, "Redéployer web1 sans simulation.", now
     )
-    store.transition(rejected, Status.PENDING, Status.REJECTED, now)
+    with transaction(connection):
+        comment = "Pas de modification réelle un vendredi."
+        leave_pending(connection, rejected, Status.REJECTED, now, ("demo", comment))
     refused = NewRequest("run", AGENT, "1404", "Lancer un template inconnu.", {"n": 1})
     request = store.create(refused, now).request
     store.transition(

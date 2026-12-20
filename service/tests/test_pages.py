@@ -286,6 +286,17 @@ def test_detail_of_a_refused_request(client, store, now) -> None:
     assert 'id="sign"' not in page
 
 
+def test_decision_shown(client, deposit) -> None:
+    request = deposit(RUN_PAYLOAD)
+    response = client.post(
+        f"/api/requests/{request.id}/reject", json={"comment": "<b>pas\u202e</b>"}
+    )
+    assert response.status_code == 200, response.text
+    page = client.get(f"/requests/{request.id}").text
+    expected = "Refusée par <strong>alice</strong> : « &lt;b&gt;pas⟨U+202E⟩&lt;/b&gt; »"
+    assert expected in page
+
+
 def test_r_ui_6_freshness_only_for_pending(
     client, deposit, store, now, checked
 ) -> None:

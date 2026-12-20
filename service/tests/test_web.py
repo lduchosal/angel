@@ -116,6 +116,8 @@ def test_full_signature(client, pending, store, checked) -> None:
     assert response.json() == {"status": "approved"}
     assert store.get(request.id).status is Status.APPROVED
     assert [r.id for r in checked] == [request.id]
+    page = client.get(f"/requests/{request.id}").text
+    assert "Approuvée par <strong>alice</strong></p>" in page
 
 
 def test_r_ses_2_reject_with_session(client, pending, store) -> None:
