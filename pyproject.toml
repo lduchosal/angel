@@ -109,6 +109,8 @@ verbose = 0
 [tool.vulture]
 min_confidence = 60
 paths = ["service", "mcp", "cli", "scripts"]
+# Virtual environments an IDE may create inside a package: not our code.
+exclude = [".venv"]
 
 # -- GuardDog (scripts/guarddog_gate.py) --------------------------------------
 # Faux positifs, un par (paquet, règle, fichiers), ajoutés seulement après avoir

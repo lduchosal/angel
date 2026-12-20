@@ -26,6 +26,7 @@ class Event(enum.StrEnum):
     LOGIN_FAILED = "login.failed"
     EXECUTION_DISPATCHED = "execution.dispatched"
     EXECUTION_FINISHED = "execution.finished"
+    RECOVERY_ACTION = "recovery.action"
 
 
 class Level(enum.StrEnum):

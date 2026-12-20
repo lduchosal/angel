@@ -2,12 +2,12 @@
 
 import asyncio
 import dataclasses
-import time
+from collections.abc import Callable, Coroutine
 
 from angel_service.config import Config
 from angel_service.journal import Event, Subject
 from angel_service.refusal import Refusal
-from angel_service.run.follow import follow_task
+from angel_service.run.follow import follow_task, search_task
 from angel_service.run.freshness import Freshness, RunContext
 from angel_service.run.task import task_body
 from angel_service.signature.canonical import load_canonical
@@ -63,8 +63,30 @@ class Runs(Freshness):
         Args:
             request_id: the request.
         """
+        self._spawn(request_id, self._execute)
+
+    def resume(self, request_id: str) -> None:
+        """Take up a running request after a restart (R-REC-1).
+
+        Its task is followed, or searched first when its number was not
+        recorded; it is never sent again.
+
+        Args:
+            request_id: a running run.
+        """
+        self._spawn(request_id, self._resume)
+
+    def _spawn(
+        self, request_id: str, work: Callable[[str], Coroutine[None, None, None]]
+    ) -> None:
+        """Run ``work`` in the background, once at a time per request.
+
+        Args:
+            request_id: the request.
+            work: the execution or its resumption.
+        """
         if request_id not in self._tasks:
-            task = asyncio.create_task(self._execute(request_id))
+            task = asyncio.create_task(work(request_id))
             self._tasks[request_id] = task
             task.add_done_callback(lambda _done: self._tasks.pop(request_id, None))
 
@@ -149,8 +171,40 @@ class Runs(Freshness):
                 await self.finish(request, Status.FAILED, failure, None)
                 return None
             task_id = None
+        return await self._adopt(request, body, task_id)
+
+    async def _resume(self, request_id: str) -> None:
+        """Follow a running request again; never send its task again (R-REC-4).
+
+        Args:
+            request_id: a running run.
+        """
+        context = self.context
+        request = found(await context.worker.run(context.store.get, request_id))
+        if request.status != Status.RUNNING:
+            return
+        body = task_body(
+            request_id, as_dict(load_canonical(request.payload or b"null"))
+        )
+        task_id = request.task_id or await self._adopt(request, body, None)
+        if task_id is not None:
+            await self.follow(request, task_id, body)
+
+    async def _adopt(
+        self, request: Request, body: dict[str, object], task_id: int | None
+    ) -> int | None:
+        """Record the task, searched first if its number is unknown (R-REC-2).
+
+        Args:
+            request: the running request.
+            body: the body of the POST.
+            task_id: the number Semaphore gave, if any.
+
+        Returns:
+            The task recorded, or None once the request is unknown.
+        """
         if task_id is None:
-            task_id = await self.search(body)
+            task_id = await search_task(self, body)
         if task_id is None:
             message = "tâche peut-être créée, introuvable dans Semaphore"
             failure = Failure("dispatch_unconfirmed", {}, message)
@@ -165,38 +219,6 @@ class Runs(Freshness):
             Event.EXECUTION_DISPATCHED, subject, details={"task_id": task_id}
         )
         return task_id
-
-    async def search(self, body: dict[str, object]) -> int | None:
-        """The task created for this request, by its message (R-REC-2).
-
-        Args:
-            body: the body of the POST, with the message naming the request
-                and the template.
-
-        Returns:
-            The only task found within 60 s of tries, or None.
-        """
-        semaphore = self.context.sources.semaphore
-        deadline = time.monotonic() + self.timing.search
-        while True:
-            try:
-                user = await semaphore.user_id()
-                tasks = await semaphore.get("/tasks")
-            except SemaphoreError:
-                tasks = []
-                user = None
-            found_ids = [
-                as_dict(task).get("id")
-                for task in (tasks if isinstance(tasks, list) else [])
-                if as_dict(task).get("message") == body["message"]
-                and as_dict(task).get("template_id") == body["template_id"]
-                and as_dict(task).get("user_id") == user
-            ]
-            if len(found_ids) == 1 and isinstance(found_ids[0], int):
-                return found_ids[0]
-            if time.monotonic() >= deadline:
-                return None
-            await asyncio.sleep(self.timing.poll)
 
     async def follow(
         self, request: Request, task_id: int, body: dict[str, object]

@@ -24,6 +24,8 @@ from angel_service.journal import Journal
 from angel_service.main import main
 from angel_service.server import SocketError, bind_socket, quiet_server
 from angel_service.service import run_service
+from angel_service.state import Status
+from angel_service.storage.records import NewRequest
 from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
 
@@ -206,6 +208,29 @@ def test_t_arc_1_serve_and_stop(
         json.loads(line)["event"] for line in journal_stream.getvalue().splitlines()
     ]
     assert events == ["service.started", "service.stopped"]
+
+
+def test_r_rec_1_recovery_before_the_sockets(service_config, run_dir, fx) -> None:
+    config = load_config(service_config)
+    database, journal_stream, store = fx.database, fx.journal_stream, fx.store
+    new = NewRequest("run", "agent-a", "1", "r", {"n": 1})
+    request_id = store.create(new, fx.now).request.id
+
+    async def scenario():
+        task = asyncio.create_task(
+            run_service(config, database, Journal(journal_stream))
+        )
+        while not (run_dir / "agent.sock").exists():
+            await asyncio.sleep(0.02)
+        os.kill(os.getpid(), signal.SIGTERM)
+        await task
+
+    asyncio.run(scenario())
+    assert store.get(request_id).status == Status.REFUSED
+    events = [
+        json.loads(line)["event"] for line in journal_stream.getvalue().splitlines()
+    ]
+    assert events.index("recovery.action") < events.index("service.started")
 
 
 def test_r_ops_2_main_stops_on_sigterm(service_config, run_dir, capsys) -> None:

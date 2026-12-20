@@ -132,6 +132,40 @@ async def follow_task(
             await asyncio.sleep(runs.timing.poll)
 
 
+async def search_task(runs: "Runs", body: dict[str, object]) -> int | None:
+    """The task created for this request, by its message (R-REC-2).
+
+    Args:
+        runs: the executions, for Semaphore and the timing.
+        body: the body of the POST, with the message naming the request
+            and the template.
+
+    Returns:
+        The only task found within 60 s of tries, or None.
+    """
+    semaphore = runs.context.sources.semaphore
+    deadline = time.monotonic() + runs.timing.search
+    while True:
+        try:
+            user = await semaphore.user_id()
+            tasks = await semaphore.get("/tasks")
+        except SemaphoreError:
+            tasks = []
+            user = None
+        found_ids = [
+            as_dict(task).get("id")
+            for task in (tasks if isinstance(tasks, list) else [])
+            if as_dict(task).get("message") == body["message"]
+            and as_dict(task).get("template_id") == body["template_id"]
+            and as_dict(task).get("user_id") == user
+        ]
+        if len(found_ids) == 1 and isinstance(found_ids[0], int):
+            return found_ids[0]
+        if time.monotonic() >= deadline:
+            return None
+        await asyncio.sleep(runs.timing.poll)
+
+
 async def _stop(runs: "Runs", request: Request, task_id: int) -> None:
     """Stop a task created with other params, then fail (§6.3, step 5).
 

@@ -15,6 +15,7 @@ from angel_service.journal import Event, Journal
 from angel_service.run.execute import Runs, Timing
 from angel_service.run.freshness import RunContext
 from angel_service.run.prepare import Sources
+from angel_service.run.recovery import recover
 from angel_service.server import bind_socket, serve
 from angel_service.sources.semaphore import Semaphore
 from angel_service.sources.svn import Svn
@@ -53,7 +54,7 @@ def agent_side(
 async def run_service(
     config: Config, connection: sqlite3.Connection, journal: Journal
 ) -> None:
-    """Create the sockets, serve until a signal, then remove them (R-ARC-3).
+    """Recover, create the sockets, serve until a signal, remove them (R-ARC-3).
 
     Args:
         config: the valid configuration.
@@ -70,6 +71,7 @@ async def run_service(
     ]
     created: list[tuple[Path, socket.socket]] = []
     try:
+        await recover(side.runs)
         for path, group in wanted:
             created.append((path, bind_socket(path, group)))
         agent = build_agent_app(side)

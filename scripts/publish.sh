@@ -128,7 +128,7 @@ step "Mise en forme (absolufy-imports, isort, docformatter, black)"
 before=$(sources_sum)
 run "find $PY_ALL -name '*.py' -exec $BIN/absolufy-imports {} + || true" "absolufy-imports"
 run "$BIN/isort -q $PY_ALL" "isort"
-run "$BIN/docformatter --in-place --recursive $PY_ALL || [ \$? -eq 3 ]" "docformatter"
+run "$BIN/docformatter --in-place --recursive --exclude=.venv $PY_ALL || [ \$? -eq 3 ]" "docformatter"
 run "$BIN/black -q $PY_ALL" "black"
 [ "$before" = "$(sources_sum)" ] || fail "fichiers reformatés : vérifier 'git diff', puis committer"
 
