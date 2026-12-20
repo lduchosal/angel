@@ -1,6 +1,6 @@
 # Spécification de l'extension angel pour code-server
 
-Version 1.0-rc1, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
+Version 1.0-rc2, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
 
 ## 1. But
 
@@ -29,7 +29,7 @@ code-server
     └─ extension ──HTTP, jeton de l'agent──▶ angel-mcp, 127.0.0.1, /client/v1
 ```
 
-**R-EXT-6.** L'extension appelle uniquement les quatre routes de la [section 6 du MCP](specification-mcp.md#6-routes-pour-lextension-et-le-cli). Elle utilise le jeton de l'agent : elle ne voit donc que ses demandes, et n'a aucun droit de plus que lui.
+**R-EXT-6.** L'extension appelle uniquement les routes `requests` de la [section 6 du MCP](specification-mcp.md#6-routes-pour-lextension-et-le-cli). Elle utilise le jeton de l'agent : elle ne voit donc que ses demandes, et n'a aucun droit de plus que lui.
 
 **R-EXT-7.** Elle s'exécute côté serveur (`"extensionKind": ["workspace"]`), car `127.0.0.1` désigne la machine de code-server.
 
@@ -87,13 +87,15 @@ Une icône « angel » dans la barre d'activités ouvre un arbre à trois groupe
 | Groupe | États | Ouvert par défaut |
 |---|---|---|
 | À signer | `pending` | oui |
-| En cours | `approved`, `running` | oui |
+| En cours | `preparing`, `approved`, `running` | oui |
 | Terminées | tous les autres | non |
 
 Ligne : `#1400 deploy-web, web1.example.org, simulation`. Description à droite : temps restant pour `pending` (« 12 min »), sinon l'état en français.
 
 | État | Libellé | Icône |
 |---|---|---|
+| `preparing` | en préparation | `loading~spin` |
+| `refused` | dépôt impossible | `error` |
 | `pending` | à signer | `key` |
 | `approved` | signée | `check` |
 | `running` | en cours | `sync~spin` |
@@ -117,7 +119,7 @@ Infobulle, en texte simple : type, tâche, résumé, état, dates, signataire, e
 |---|---|---|
 | `angel.open` | Ouvrir la page de signature | toute demande ; clic sur une ligne « À signer » |
 | `angel.output` | Afficher le journal | run `running`, `done`, `failed` ou `unknown` |
-| `angel.cancel` | Annuler la demande | `pending`, après confirmation |
+| `angel.cancel` | Annuler la demande | `preparing` ou `pending`, après confirmation |
 | `angel.copyId` | Copier l'identifiant | toute demande |
 | `angel.refresh` | Actualiser | toujours |
 | `angel.openNext` | Ouvrir la prochaine demande à signer | au moins une `pending` |
@@ -139,7 +141,7 @@ Visible seulement s'il y a une demande à signer : `$(key) 2 à signer`. Un clic
 
 - **R-EXT-16.** Une notification contient uniquement ces textes fixes, des nombres et le numéro de tâche. VS Code transforme `[texte](adresse)` en lien dans les notifications : y mettre une donnée libre permettrait un faux lien.
 - **R-EXT-17.** Une notification par demande et par événement. Au démarrage, les demandes déjà `pending` donnent une seule notification groupée ; les autres états n'en donnent aucune.
-- **R-EXT-18.** Pas de notification pour `done`, `rejected`, `cancelled`, `expired` et `stale` : la vue suffit.
+- **R-EXT-18.** Pas de notification pour `preparing`, `refused`, `done`, `rejected`, `cancelled`, `expired` et `stale` : la vue suffit.
 
 ### 5.5 Journal
 
@@ -148,6 +150,7 @@ Visible seulement s'il y a une demande à signer : `$(key) 2 à signer`. Un clic
 ## 6. Ouverture de la page de signature
 
 - **R-EXT-20.** Uniquement par `vscode.env.openExternal`, après un clic de l'humain. Jamais d'ouverture automatique.
+- **R-EXT-35.** code-server demande une confirmation avant d'ouvrir un site inconnu. Le README explique comment l'éviter : « Configurer les domaines approuvés » dans ce dialogue, ou l'option `link-protection-trusted-domains` de code-server avec l'origine exacte de la page.
 - **R-EXT-21.** L'`url` reçue DOIT avoir exactement l'origine `angel.approveOrigin`, le chemin `/requests/` suivi de l'identifiant de la demande, et ni paramètre ni fragment. Sinon, ne pas ouvrir et afficher une erreur.
 - **R-EXT-22.** Le README explique à l'humain de vérifier l'adresse dans le navigateur avant de signer, et pourquoi : l'extension n'est pas digne de confiance. Une fausse page ne peut pas obtenir de signature valable, car la clé FIDO2 est liée au vrai nom d'hôte, mais elle peut tromper sur le reste.
 
@@ -197,10 +200,11 @@ T-EXT-1 à T-EXT-15 utilisent un faux serveur HTTP et un faux module `vscode`. T
 
 L'extension est acceptée quand chaque exigence `R-EXT` renvoie à un test ou, pour la documentation, à une section du README, et quand tous ces tests passent.
 
-## 11. À vérifier avant de coder
+## 11. Vérifications
 
-Réponses attendues dans une issue :
+Lues le 20 décembre 2026 dans le code de code-server 4.150, sans essai dans un navigateur :
 
-1. Dans code-server, `openExternal` ouvre-t-il l'onglet directement, ou après une confirmation de domaine de confiance ? Si confirmation, documenter comment l'humain peut approuver l'origine une fois.
-2. Le badge de la vue et la barre d'état se comportent-ils comme dans VS Code sur ordinateur, y compris sur tablette ?
-3. La portée `machine` des réglages ignore-t-elle bien ceux du projet dans code-server ?
+- `openExternal` passe par la confirmation des domaines approuvés (R-EXT-35).
+- Un réglage de portée `machine` n'est pas lu dans les fichiers du projet. T-EXT-3 le confirme par un test.
+
+**Reste ouvert, non bloquant :** badge de la vue et barre d'état dans un navigateur et sur tablette. À contrôler pendant le développement ; en cas de défaut, la liste des demandes reste la référence.

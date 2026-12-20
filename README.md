@@ -46,6 +46,7 @@ These properties assume that the agent has no root access to the service host, a
 | `service/` | `angel-service` | stores requests, verifies signatures, executes actions |
 | `mcp/` | `angel-mcp` | MCP server used by agents, without write credentials |
 | `extension/` | code-server extension | shows pending requests and opens the approval page; never signs |
+| `cli/` | `angel` CLI | manages work items, branches and local updates; holds no secrets |
 
 ## MCP tools
 
@@ -65,7 +66,7 @@ These properties assume that the agent has no root access to the service host, a
 - an HTTPS reverse proxy, such as nginx
 - a FIDO2 security key or passkey
 
-Production target: FreeBSD 15. CI also runs on Linux.
+Production target: FreeBSD 15. CI also runs on Linux, and on macOS for the CLI.
 
 ## Documentation
 

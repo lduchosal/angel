@@ -1,6 +1,6 @@
 # Spécification du CLI angel
 
-Version 1.0-rc1, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
+Version 1.0-rc2, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
 
 ## 1. But
 
@@ -26,7 +26,7 @@ Un programme interne couvre déjà ces besoins, sauf `work`. Cette version le re
 |---|---|
 | Langage | Python ≥ 3.12, typé |
 | Dépendance d'exécution | `click` 8.x, seule |
-| Cibles | FreeBSD 14 et 15, Linux, macOS |
+| Cibles | FreeBSD 15, Linux, macOS |
 | Paquet | `angel-cli`, module `angel_cli`, commande `angel`, dossier `cli/` du dépôt |
 | Versions | numéro propre, indépendant du service |
 
@@ -84,7 +84,10 @@ token_file = ""
 
 - **R-CLI-7.** Une section absente désactive les commandes qui en dépendent, avec un message qui la nomme. `[mcp]` est facultative.
 - **R-CLI-8.** Aucun nom d'hôte, de dépôt, de domaine ou de groupe propre à un site dans le code.
-- **R-CLI-9.** `work.agent` vide : nom d'hôte court. Il DOIT correspondre à `^[a-z0-9][a-z0-9-]{0,31}$`.
+- **R-CLI-19. Compte d'agent ou d'opérateur.** Le compte est celui d'un agent si le fichier `mcp.token_file` existe et peut être lu. Sinon, c'est celui d'un opérateur. Ce n'est qu'une aide : ce sont les droits svn qui interdisent `trunk` à l'agent.
+- **R-CLI-20.** `publish` et `cloture` committent dans le `trunk` du méta-dépôt : sur un compte d'agent, elles sont refusées avec le code 2 avant toute action, sauf avec `--dry-run`. `update` y applique `--no-commit` d'office.
+- **R-CLI-21.** Sur un compte d'agent, le nom de l'agent vient de `GET /client/v1/whoami`. Si `work.agent` est rempli et différent : code 2. Si angel-mcp ne répond pas : `work.agent`, ou à défaut une erreur, jamais le nom d'hôte. Une branche créée sous un autre nom ne pourrait pas être fusionnée.
+- **R-CLI-9.** Sur un compte d'opérateur, `work.agent` vide : nom d'hôte court. Il DOIT correspondre à `^[a-z0-9][a-z0-9-]{0,31}$`.
 
 ## 4. Règles communes
 
@@ -225,6 +228,8 @@ Utiliser de vrais dépôts svn temporaires, et de faux programmes `ken`, `semacl
 | T-CLI-2 | lancement depuis un sous-dossier | racine trouvée |
 | T-CLI-3 | modification d'une autre session dans la copie de travail, pour chaque commande qui committe | jamais committée |
 | T-CLI-4 | `--dry-run` de `cloture` | aucune écriture |
+| T-CLI-5 | compte d'agent : `publish`, `cloture`, `update` | code 2 sans aucune action ; extensions installées, aucun commit |
+| T-CLI-6 | `work.agent` différent de `whoami` ; angel-mcp arrêté | code 2 ; `work.agent`, sinon erreur |
 | T-WRK-1 | `start` deux fois ; puis avec un dépôt de plus | rien de modifié ; branche ajoutée ; aucun `trunk/` dans la branche |
 | T-WRK-2 | `start` sur un dossier relié à une autre URL | code 3, dossier intact |
 | T-WRK-3 | `diff` alors que `trunk` a avancé ailleurs | seuls les changements de la branche |
@@ -244,7 +249,7 @@ Utiliser de vrais dépôts svn temporaires, et de faux programmes `ken`, `semacl
 | T-PNG-2 | arrêt puis retour ; jamais en marche | un redémarrage ; zéro |
 | T-PNG-3 | `-W` sous FreeBSD et sous Linux | bonne unité |
 
-Accepté quand chaque exigence des sections 2 à 10 renvoie à un test, et quand tous passent sous FreeBSD et Linux.
+Accepté quand chaque exigence des sections 2 à 10 renvoie à un test, et quand tous passent sous FreeBSD, Linux et macOS.
 
 ## Annexe A. Ange animé
 
