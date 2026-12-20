@@ -63,7 +63,7 @@ jobs:
             set -e
             PY=$(python3 -c 'import sys; print(f"py{sys.version_info[0]}{sys.version_info[1]}")')
             python3 -c 'import sys; assert sys.version_info >= (3, 12), sys.version'
-            pkg install -y "$PY-click" "$PY-sqlite3" "$PY-webauthn" "$PY-starlette" "$PY-uvicorn" "$PY-Jinja2" "$PY-httpx" "$PY-pytest" "$PY-pytest-cov" "$PY-tomli-w" subversion
+            pkg install -y "$PY-click" "$PY-sqlite3" "$PY-webauthn" "$PY-starlette" "$PY-uvicorn" "$PY-Jinja2" "$PY-httpx" "$PY-mcp" "$PY-pytest" "$PY-pytest-cov" "$PY-tomli-w" subversion
             PYTHONPATH=service/src:mcp/src:cli/src python3 -m pytest -q --cov
 
   # Tests du CLI sous macOS, Python 3.12 (R-QUA-4).

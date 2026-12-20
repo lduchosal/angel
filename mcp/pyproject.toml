@@ -4,8 +4,13 @@ dynamic = ["version"]
 description = "MCP server through which AI agents submit requests to angel-service"
 requires-python = ">=3.12"
 # Dépendances d'exécution autorisées (specification-mcp.md §2.1) : mcp 2.x,
-# httpx, starlette, uvicorn. Ajoutées au lot 5.
-dependencies = []
+# httpx, starlette, uvicorn, et leurs dépendances.
+dependencies = [
+    "httpx>=0.27,<1",
+    "mcp>=2.3,<3",
+    "starlette>=1.10,<2",
+    "uvicorn>=0.30,<1",
+]
 
 [project.scripts]
 angel-mcp = "angel_mcp.main:main"

@@ -37,6 +37,7 @@ external = ["DCO"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["angel_service", "angel_mcp", "angel_cli"]
+known-third-party = ["mcp"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -64,6 +65,8 @@ target-version = ["py312"]
 profile = "black"
 line_length = 88
 known_first_party = ["angel_service", "angel_mcp", "angel_cli"]
+# Le SDK mcp, et non le dossier mcp/ du dépôt.
+known_third_party = ["mcp"]
 
 [tool.docformatter]
 recursive = true
@@ -83,7 +86,7 @@ files = ["service/src", "mcp/src", "cli/src", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["service/tests", "mcp/tests", "cli/tests"]
-pythonpath = ["service/tests"]
+pythonpath = ["service/tests", "mcp/tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 # Un avertissement fait échouer la suite (doc/quality.md, principe 1).
 filterwarnings = ["error"]
