@@ -1,0 +1,140 @@
+/* angel: no external resource (R-UI-7). */
+:root {
+  --text: #1b1b1b;
+  --muted: #5a5a5a;
+  --line: #d0d0d0;
+  --alert-bg: #fff1e6;
+  --alert-line: #c4320a;
+  --primary: #0b5cad;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+header {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+header .brand {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+header .user {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.4rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f6f6f6;
+  padding: 0.75rem;
+}
+
+.alert {
+  background: var(--alert-bg);
+  border-left: 4px solid var(--alert-line);
+  padding: 0.5rem 0.75rem;
+}
+
+.real {
+  color: var(--alert-line);
+}
+
+.actions {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: #fff;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+textarea,
+input,
+select {
+  font: inherit;
+  padding: 0.4rem;
+  width: 100%;
+}
+
+@media (max-width: 40rem) {
+  thead {
+    display: none;
+  }
+
+  tr,
+  td {
+    display: block;
+  }
+
+  dl {
+    grid-template-columns: 1fr;
+  }
+}

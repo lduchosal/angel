@@ -32,7 +32,9 @@ def open_database(state_dir: Path) -> sqlite3.Connection:
     """
     path = state_dir / DATABASE_NAME
     _create_private(path)
-    connection = sqlite3.connect(path, autocommit=True)
+    # The routes are async: one event loop thread uses the connection, but
+    # not always the thread that opened it. A worker thread opens its own.
+    connection = sqlite3.connect(path, autocommit=True, check_same_thread=False)
     try:
         _configure(connection)
         _migrate(connection)

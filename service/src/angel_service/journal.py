@@ -20,7 +20,10 @@ class Event(enum.StrEnum):
     REQUEST_CREATED = "request.created"
     REQUEST_REFUSED = "request.refused"
     REQUEST_STATE_CHANGED = "request.state_changed"
+    APPROVAL_VERIFIED = "approval.verified"
     APPROVAL_REFUSED = "approval.refused"
+    LOGIN_SUCCEEDED = "login.succeeded"
+    LOGIN_FAILED = "login.failed"
 
 
 class Level(enum.StrEnum):

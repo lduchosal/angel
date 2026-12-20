@@ -30,6 +30,18 @@ class NotPendingError(StoreError):
     code = "not_pending"
 
 
+class NotFoundError(StoreError):
+    """No such request, or not visible to the caller (R-API-1)."""
+
+    code = "not_found"
+
+
+class PayloadMismatchError(StoreError):
+    """The page shows another payload than the stored one (R-SIG-3)."""
+
+    code = "payload_mismatch"
+
+
 class DuplicatePendingError(StoreError):
     """The agent has a pending request with the same payload (R-REQ-3)."""
 

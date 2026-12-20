@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Demande — angel{% endblock %}
+{% block page %}detail{% endblock %}
+{% block main %}
+<article id="request" data-id="{{ request.id }}" data-status="{{ request.status }}" data-payload-sha256="{{ payload_sha256 }}">
+{% if alert %}
+<p class="alert">Caractères invisibles ou bidirectionnels remplacés par leur code, par exemple ⟨U+202E⟩ : lisez avec attention.</p>
+{% endif %}
+<p class="state">État : <strong>{{ request.status_label }}</strong>{% if error %} ({{ error }}){% endif %}</p>
+
+{% if run %}
+<h1>Exécuter <strong>{{ run.template }}</strong> sur <strong>{{ run.targets }}</strong> en <strong>{{ "modification réelle" if run.real else "simulation" }}</strong></h1>
+{% if run.whole_inventory %}<p class="alert">Tout l'inventaire</p>{% endif %}
+<p>Mode : {% if run.real %}<strong class="real">Modification réelle</strong>{% else %}Simulation{% endif %}</p>
+{% if run.arguments %}<p class="alert">Arguments du template, qui peuvent contenir n'importe quelle option : <code>{{ run.arguments }}</code></p>{% endif %}
+<dl>
+{% for row in run.rows %}
+  <dt>{{ row.label }}</dt><dd>{{ row.value }}{% if row.note %} <em>({{ row.note }})</em>{% endif %}</dd>
+{% endfor %}
+</dl>
+{% elif merge %}
+<h1>Fusionner <strong>{{ merge.branches }} branche{{ "s" if merge.branches > 1 }}</strong> dans <strong>{{ merge.repos }}</strong> : {{ merge.counts }}</h1>
+{% if merge.attention %}
+<ul class="alert">
+{% for line in merge.attention %}<li>{{ line }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% for rows, files in merge.merges %}
+<section>
+<dl>
+{% for row in rows %}<dt>{{ row.label }}</dt><dd>{{ row.value }}</dd>{% endfor %}
+</dl>
+<table>
+  <thead><tr><th>Chemin</th><th>Action</th><th>Empreinte</th></tr></thead>
+  <tbody>
+  {% for file in files %}
+    <tr><td><code>{{ file.path }}</code></td><td>{{ file.action }}{% if file.binary %} (binaire){% endif %}{% if file.properties_changed %} (propriétés){% endif %}</td><td><code>{{ file.sha256 }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="alert">Le diff complet n'est pas encore affiché par cette version : ne signez pas un merge sans l'avoir relu ailleurs.</p>
+</section>
+{% endfor %}
+<h2>Message de commit</h2>
+<pre>{{ merge.message }}</pre>
+{% else %}
+<h1>Demande {{ request.kind }} en préparation</h1>
+{% endif %}
+
+<dl>
+  <dt>Agent</dt><dd>{{ request.agent }}</dd>
+  <dt>Tâche</dt><dd>{{ request.task }}</dd>
+  <dt>Déposée</dt><dd>{{ created_at }}</dd>
+  {% if expires_at %}<dt>Expire</dt><dd>{{ expires_at }}</dd>{% endif %}
+</dl>
+
+<h2>Texte de l'agent, non vérifié</h2>
+<pre class="reason">{{ reason }}</pre>
+
+{% if request.status == "pending" %}
+<div class="actions">
+  <label for="comment">Commentaire du refus (facultatif)</label>
+  <textarea id="comment" maxlength="500"></textarea>
+  <button type="button" id="reject">Refuser</button>
+  <button type="button" id="sign" class="primary" disabled>Signer et exécuter</button>
+</div>
+{% endif %}
+</article>
+{% endblock %}

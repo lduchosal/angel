@@ -1,0 +1,123 @@
+"""HTML pages: Jinja2 templates, every value escaped (R-UI-2)."""
+
+import datetime
+from collections.abc import Mapping
+from pathlib import Path
+
+import jinja2
+from starlette.responses import HTMLResponse
+
+from angel_service.signature.canonical import load_canonical
+from angel_service.storage.records import Request
+from angel_service.web.display import Visible, as_dict, summary
+from angel_service.web.views import merge_view, run_view
+
+TEMPLATES = Path(__file__).parent / "templates"
+STATUS_LABELS = {
+    "preparing": "en préparation",
+    "pending": "à signer",
+    "approved": "signée",
+    "running": "en cours",
+    "done": "terminée",
+    "failed": "échec",
+    "unknown": "résultat inconnu",
+    "refused": "refusée par le service",
+    "rejected": "refusée",
+    "cancelled": "annulée",
+    "expired": "expirée",
+    "stale": "périmée",
+}
+
+
+class Pages:
+    """Renders the templates of ``web/templates``."""
+
+    def __init__(self) -> None:
+        """Load the templates, with autoescape everywhere."""
+        self._env = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(TEMPLATES),
+            autoescape=True,
+            undefined=jinja2.StrictUndefined,
+        )
+
+    def render(self, name: str, context: Mapping[str, object]) -> HTMLResponse:
+        """Render a page.
+
+        Args:
+            name: the template.
+            context: its values.
+
+        Returns:
+            The response.
+        """
+        return HTMLResponse(self._env.get_template(name).render(**context))
+
+
+def remaining(request: Request, now: datetime.datetime) -> int | None:
+    """Seconds before a pending request expires.
+
+    Args:
+        request: the request.
+        now: the current time.
+
+    Returns:
+        The seconds, at least 0, or None if it is not pending.
+    """
+    if request.status != "pending" or request.expires_at is None:
+        return None
+    left = datetime.datetime.fromisoformat(request.expires_at) - now
+    return max(0, int(left.total_seconds()))
+
+
+def list_item(request: Request, now: datetime.datetime) -> dict[str, object]:
+    """One line of the list (§11.1).
+
+    Args:
+        request: the request.
+        now: the current time.
+
+    Returns:
+        Its columns, every text visible.
+    """
+    show = Visible()
+    payload = load_canonical(request.payload) if request.payload else None
+    return {
+        "id": request.id,
+        "kind": request.kind,
+        "agent": show(request.agent),
+        "task": show(request.task),
+        "summary": summary(request.kind, payload),
+        "status": request.status.value,
+        "status_label": STATUS_LABELS[request.status],
+        "remaining": remaining(request, now),
+    }
+
+
+def detail(request: Request, now: datetime.datetime) -> dict[str, object]:
+    """Everything the detail page shows (§11.2, §11.3).
+
+    Args:
+        request: the request.
+        now: the current time.
+
+    Returns:
+        The context of ``detail.html``.
+    """
+    show = Visible()
+    payload = as_dict(load_canonical(request.payload)) if request.payload else None
+    run = run_view(payload, show) if payload and request.kind == "run" else None
+    merge = merge_view(payload, show) if payload and request.kind == "merge" else None
+    reason = show(request.reason)
+    return {
+        "request": list_item(request, now),
+        "run": run,
+        "merge": merge,
+        "reason": reason,
+        "created_at": request.created_at,
+        "expires_at": request.expires_at or "",
+        "error": show(request.error.code) if request.error else "",
+        "payload_sha256": (
+            request.payload_sha256.hex() if request.payload_sha256 else ""
+        ),
+        "alert": show.alert,
+    }

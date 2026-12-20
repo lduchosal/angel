@@ -16,6 +16,7 @@ from importlib import metadata
 from pathlib import Path
 
 import certifi
+from packaging.requirements import Requirement
 
 REPO = Path(__file__).resolve().parent.parent
 PYPROJECT = REPO / "pyproject.toml"
@@ -24,8 +25,6 @@ FIRST_PARTY = {"angel-service", "angel-mcp", "angel-cli"}
 TIMEOUT = 20
 # Seuls services interrogés par les contrôles de la chaîne d'approvisionnement.
 ALLOWED_HOSTS = {"api.deps.dev", "api.securityscorecards.dev"}
-
-_REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
 def canonical(name: str) -> str:
@@ -41,7 +40,10 @@ def canonical(name: str) -> str:
 
 
 def unconditional(requirements: list[str] | None) -> list[str]:
-    """Return the names of requirements without an ``extra`` marker.
+    """Return the names of the requirements this interpreter installs.
+
+    A marker is evaluated for Python 3.12 or later, as in production; an
+    ``extra`` marker is false.
 
     Args:
         requirements: Requires-Dist lines.
@@ -51,9 +53,10 @@ def unconditional(requirements: list[str] | None) -> list[str]:
     """
     names = []
     for line in requirements or []:
-        match = _REQ_NAME.match(line)
-        if match and "extra ==" not in line.replace("extra==", "extra =="):
-            names.append(canonical(match.group(1)))
+        requirement = Requirement(line)
+        marker = requirement.marker
+        if marker is None or marker.evaluate({"extra": ""}):
+            names.append(canonical(requirement.name))
     return names
 
 

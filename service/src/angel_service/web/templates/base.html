@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}angel{% endblock %}</title>
+<link rel="stylesheet" href="/static/angel.css">
+<script src="/static/angel.js" defer></script>
+</head>
+<body data-page="{% block page %}{% endblock %}">
+<header>
+  <a href="/" class="brand">angel</a>
+  {% if user is defined %}
+  <span class="user">{{ user }}</span>
+  <button type="button" id="logout">Déconnexion</button>
+  {% endif %}
+</header>
+<main>
+{% block main %}{% endblock %}
+</main>
+<p id="message" role="status" aria-live="polite"></p>
+</body>
+</html>

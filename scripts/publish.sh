@@ -147,7 +147,8 @@ step "Code mort (vulture)"
 run "$BIN/vulture" "vulture"
 
 step "JavaScript (biome, tsc --noEmit)"
-run "cd extension && npx biome check --error-on-warnings src test" "biome"
+run "cd extension && npx biome check --error-on-warnings src test" "biome extension"
+run "cd extension && npx biome check --error-on-warnings ../service/src/angel_service/web/static" "biome page de signature"
 run "cd extension && npx tsc --noEmit -p jsconfig.json" "tsc"
 [ "$before" = "$(sources_sum)" ] || fail "fichiers modifiés par les contrôles : vérifier 'git diff'"
 

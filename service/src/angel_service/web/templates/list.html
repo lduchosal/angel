@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Demandes — angel{% endblock %}
+{% block page %}list{% endblock %}
+{% block main %}
+<h1>Demandes</h1>
+<table>
+  <thead>
+    <tr><th>Type</th><th>Agent</th><th>Tâche</th><th>Résumé</th><th>État</th><th>Temps restant</th></tr>
+  </thead>
+  <tbody id="requests">
+  {% for item in requests %}
+    <tr class="status-{{ item.status }}">
+      <td>{{ item.kind }}</td>
+      <td>{{ item.agent }}</td>
+      <td>{{ item.task }}</td>
+      <td><a href="/requests/{{ item.id }}">{{ item.summary }}</a></td>
+      <td>{{ item.status_label }}</td>
+      <td data-remaining="{{ item.remaining if item.remaining is not none else '' }}"></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6">Aucune demande.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

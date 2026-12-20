@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Enregistrer une clé — angel{% endblock %}
+{% block page %}enroll{% endblock %}
+{% block main %}
+<h1>Enregistrer une clé</h1>
+<p>Le service n'enregistre rien : copiez le bloc obtenu dans la configuration, puis redémarrez le service.</p>
+<label for="enroll-user">Utilisateur</label>
+<select id="enroll-user">
+{% for name in users %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+</select>
+<label for="enroll-label">Nom de la clé</label>
+<input id="enroll-label" maxlength="100" value="clé principale">
+<button type="button" id="enroll" class="primary">Créer la clé</button>
+<p id="backup"></p>
+<pre id="toml"></pre>
+{% endblock %}

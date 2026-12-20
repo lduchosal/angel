@@ -253,3 +253,22 @@ def approve_request(database: sqlite3.Connection) -> Callable[[Request], None]:
 def reach(store: RequestStore, database: sqlite3.Connection) -> Reach:
     """Create a request and bring it to a state: reach(status, number)."""
     return functools.partial(_reach, store, database)
+
+
+class Fixtures:
+    """Any fixture by attribute: fx.store, fx.now...
+
+    for tests that need many.
+    """
+
+    def __init__(self, request: pytest.FixtureRequest) -> None:
+        self._request = request
+
+    def __getattr__(self, name: str) -> Any:
+        return self._request.getfixturevalue(name)
+
+
+@pytest.fixture
+def fx(request: pytest.FixtureRequest) -> Fixtures:
+    """Fixtures on demand, to keep test signatures short."""
+    return Fixtures(request)

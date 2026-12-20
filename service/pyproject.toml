@@ -6,7 +6,11 @@ requires-python = ">=3.12"
 # Dépendances d'exécution autorisées (specification-service.md §3.1) :
 # webauthn, starlette, uvicorn, httpx, jinja2. Chacune est ajoutée ici
 # avec le lot qui l'utilise.
-dependencies = []
+dependencies = [
+    "jinja2>=3.1,<4",
+    "starlette>=0.40,<2",
+    "webauthn>=3.1,<4",
+]
 
 [project.scripts]
 angel-service = "angel_service.main:main"
@@ -14,6 +18,9 @@ angel-service = "angel_service.main:main"
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+angel_service = ["web/templates/*.html", "web/static/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "angel_service.__version__" }

@@ -1,0 +1,36 @@
+"""The list of the page (§11.1)."""
+
+import sqlite3
+
+from angel_service.storage.records import Request, from_row
+
+FINISHED_SHOWN = 100
+
+# Pending first, oldest at the top; then the other open requests; then the
+# 100 last finished ones, newest at the top.
+_LIST = (
+    "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
+    " error_code, error_details, created_at, updated_at, pending_at, expires_at"
+    " FROM requests WHERE status IN ('preparing', 'pending', 'approved', 'running')"
+    " OR id IN (SELECT id FROM requests WHERE status NOT IN"
+    " ('preparing', 'pending', 'approved', 'running')"
+    " ORDER BY updated_at DESC, rowid DESC LIMIT ?)"
+    " ORDER BY CASE status WHEN 'pending' THEN 0"
+    " WHEN 'preparing' THEN 1 WHEN 'approved' THEN 1 WHEN 'running' THEN 1"
+    " ELSE 2 END,"
+    " CASE WHEN status = 'pending' THEN created_at END ASC,"
+    " CASE WHEN status = 'pending' THEN rowid END ASC,"
+    " updated_at DESC, rowid DESC"
+)
+
+
+def human_list(connection: sqlite3.Connection) -> list[Request]:
+    """Every open request, then the 100 last finished ones.
+
+    Args:
+        connection: the database.
+
+    Returns:
+        The requests, in the order of the page.
+    """
+    return [from_row(row) for row in connection.execute(_LIST, (FINISHED_SHOWN,))]
