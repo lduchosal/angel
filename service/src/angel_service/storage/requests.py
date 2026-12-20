@@ -36,6 +36,7 @@ _FREEZE = (
 # From pending, to expired only once expired, elsewhere only before (R-STA-3).
 _TRANSITION = (
     "UPDATE requests SET status = :end, updated_at = :now,"
+    " dispatched_at = CASE :end WHEN 'running' THEN :now ELSE dispatched_at END,"
     " error_code = :code, error_details = :details, error_message = :message"
     " WHERE id = :id AND status = :start"
     " AND (:start != 'pending' OR (:end = 'expired') = (expires_at <= :now))"

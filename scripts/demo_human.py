@@ -4,8 +4,8 @@ Not part of the service, never installed. It serves the application of human.soc
 https://localhost:8443
 with uvicorn, from a private folder
 ``.demo/`` (gitignored) holding its configuration, its database and its
-certificate. Nothing is executed: an approved request stays approved, and the
-freshness check of R-UI-6 (lot 4) does nothing.
+certificate. Without Semaphore, nothing is executed: an approved request stays
+approved, and the freshness check of R-UI-6 does nothing.
 
 python scripts/demo_human.py           # start; sample requests on first run
 python scripts/demo_human.py --reset   # new database, same configuration
@@ -183,8 +183,22 @@ class ProxyHeaders:
         await self.app(scope, receive, send)
 
 
-async def no_freshness(_request: object) -> None:
-    """R-UI-6 arrives with lot 4: nothing to refresh in the demonstration."""
+class NoExecution:
+    """The demonstration has no Semaphore: nothing is refreshed nor executed."""
+
+    async def refresh(self, request: object) -> None:
+        """Keep the request as it is.
+
+        Args:
+            request: the request shown.
+        """
+
+    def approved(self, request_id: str) -> None:
+        """Leave the approved request approved.
+
+        Args:
+            request_id: the request.
+        """
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -215,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         print("« credentials = [] » de la configuration par le bloc affiché,")
         print("puis relancez la démo.")
     print("Arrêt : Ctrl-C\n")
-    app = build_human_app(config, Worker(connection), journal, no_freshness)
+    app = build_human_app(config, Worker(connection), journal, NoExecution())
     uvicorn.run(
         ProxyHeaders(app),
         host="127.0.0.1",

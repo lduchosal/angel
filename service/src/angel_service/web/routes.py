@@ -194,7 +194,7 @@ class RequestRoutes:
             return RedirectResponse(LOGIN_PATH, status_code=303)
         found = await self.human.request(request.path_params["id"])
         if found.status == "pending":
-            await self.human.freshness(found)
+            await self.human.execution.refresh(found)
             found = await self.human.request(found.id)
         context = detail(found, self.human.clock())
         context["user"] = session.user
@@ -250,7 +250,7 @@ class RequestRoutes:
         now = self.human.clock()
         self.human.limiter.check(key, now)
         found = await self.human.request(request.path_params["id"])
-        await self.human.freshness(found)
+        await self.human.execution.refresh(found)
         try:
             assertion = parse_credential(body)
             await self.human.worker.run(
@@ -259,6 +259,7 @@ class RequestRoutes:
         except (SignatureInvalidError, ApiError):
             self.human.limiter.fail(key, now)
             raise
+        self.human.execution.approved(found.id)
         return JSONResponse({"status": "approved"})
 
     async def reject(self, request: HttpRequest) -> Response:

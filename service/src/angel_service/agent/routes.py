@@ -13,6 +13,7 @@ from angel_service.agent.deposit import read_agent, read_deposit
 from angel_service.agent.state import error_body, request_state
 from angel_service.codes import HTTP_STATUS
 from angel_service.refusal import Refusal
+from angel_service.run.output import chunk, log_text
 from angel_service.state import FINAL, Status
 from angel_service.storage.database import transaction
 from angel_service.storage.records import Request, found
@@ -194,15 +195,26 @@ class AgentRoutes:
             ``{"text", "next_offset", "complete"}``; 409 for a merge.
 
         Raises:
-            Refusal: a merge, whose result holds everything.
+            Refusal: a merge, whose result holds everything; Semaphore
+                unreachable.
         """
         offset = _number(request, "offset", None)
         current = await self._visible(request)
         if current.kind == "merge":
             raise Refusal(code="no_output", message="un merge n'a pas de journal")
-        # No task is launched before step 4 of lot 4 (ken #1397): the text is
-        # empty, complete once the request will not run any more.
-        body = {"text": "", "next_offset": offset, "complete": current.status in FINAL}
+        finished = current.status in FINAL
+        if current.task_id is None:
+            body = {"text": "", "next_offset": offset, "complete": finished}
+            return JSONResponse(body)
+        semaphore = self.side.runs.context.sources.semaphore
+        text = log_text(await semaphore.get(f"/tasks/{current.task_id}/output"))
+        piece = chunk(text, offset)
+        end = offset + len(piece)
+        body = {
+            "text": piece,
+            "next_offset": end,
+            "complete": finished and end >= len(text),
+        }
         return JSONResponse(body)
 
     async def cancel(self, request: HttpRequest) -> Response:

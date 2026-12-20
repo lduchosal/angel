@@ -12,23 +12,20 @@ from angel_service.agent.preparation import Preparations
 from angel_service.clock import utc_now
 from angel_service.config import Config
 from angel_service.journal import Event, Journal
+from angel_service.run.execute import Runs, Timing
+from angel_service.run.freshness import RunContext
 from angel_service.run.prepare import Sources
 from angel_service.server import bind_socket, serve
 from angel_service.sources.semaphore import Semaphore
 from angel_service.sources.svn import Svn
-from angel_service.storage.records import Request
 from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app, request_store
-
-
-async def _not_checked_yet(_request: Request) -> None:
-    """The freshness check of R-UI-6 arrives with step 4 of lot 4 (ken #1397)."""
 
 
 def agent_side(
     config: Config, worker: Worker, journal: Journal, sources: Sources
 ) -> AgentSide:
-    """What agent.sock needs: requests, preparations and health probes.
+    """What agent.sock needs: requests, preparations, executions, probes.
 
     Args:
         config: the valid configuration.
@@ -48,7 +45,9 @@ def agent_side(
         "semaphore": Probe(lambda: sources.semaphore.get("/templates")),
     }
     preparations = Preparations(worker, store, sources, utc_now)
-    return AgentSide(config, worker, store, preparations, probes, utc_now)
+    context = RunContext(worker, store, sources, journal, utc_now)
+    runs = Runs(context, Timing.of(config))
+    return AgentSide(config, worker, store, preparations, runs, probes, utc_now)
 
 
 async def run_service(
@@ -74,12 +73,13 @@ async def run_service(
         for path, group in wanted:
             created.append((path, bind_socket(path, group)))
         agent = build_agent_app(side)
-        human = build_human_app(config, worker, journal, _not_checked_yet)
+        human = build_human_app(config, worker, journal, side.runs)
         journal.emit(Event.SERVICE_STARTED, details={"version": __version__})
         await serve([(agent, created[0][1]), (human, created[1][1])])
         journal.emit(Event.SERVICE_STOPPED, details={"version": __version__})
     finally:
         await side.preparations.stop()
+        await side.runs.stop()
         for probe in side.probes.values():
             await probe.stop()
         await sources.semaphore.close()

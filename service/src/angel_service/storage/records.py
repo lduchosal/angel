@@ -9,7 +9,7 @@ from angel_service.state import Status
 SELECT_BY_ID = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
     " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
-    " decided_by, decision_comment, error_message FROM requests WHERE id = ?"
+    " decided_by, decision_comment, error_message, dispatched_at, task_id, result FROM requests WHERE id = ?"
 )
 
 
@@ -97,6 +97,9 @@ class Request:
     expires_at: str | None
     decided_by: str | None = None
     decision_comment: str | None = None
+    dispatched_at: str | None = None
+    task_id: int | None = None
+    result: dict[str, object] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -141,6 +144,8 @@ def from_row(row: tuple[object, ...]) -> Request:
         loaded = load_canonical(details)
         message = row[16] if isinstance(row[16], str) else None
         failure = Failure(code, loaded if isinstance(loaded, dict) else {}, message)
+    dispatched_at, task_id, result = row[17:20]
+    outcome = load_canonical(result) if isinstance(result, bytes) else None
     return Request(
         id=str(rid),
         kind=str(kind),
@@ -157,4 +162,7 @@ def from_row(row: tuple[object, ...]) -> Request:
         expires_at=expires_at if isinstance(expires_at, str) else None,
         decided_by=decided_by if isinstance(decided_by, str) else None,
         decision_comment=comment if isinstance(comment, str) else None,
+        dispatched_at=dispatched_at if isinstance(dispatched_at, str) else None,
+        task_id=task_id if isinstance(task_id, int) else None,
+        result=outcome if isinstance(outcome, dict) else None,
     )

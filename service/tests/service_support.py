@@ -135,14 +135,17 @@ def with_keys(data: dict, keys: dict[str, list[Authenticator]]) -> dict:
 
 
 class Recorder(list[object]):
-    """An asynchronous freshness hook that records the requests it sees."""
+    """Executions that only record: the requests refreshed, the ones approved."""
 
-    async def __call__(self, request: object) -> None:
+    def __init__(self) -> None:
+        super().__init__()
+        self.approvals: list[str] = []
+
+    async def refresh(self, request: object) -> None:
         self.append(request)
 
-
-async def no_freshness(_request: object) -> None:
-    """A freshness hook that does nothing."""
+    def approved(self, request_id: str) -> None:
+        self.approvals.append(request_id)
 
 
 RUN_PAYLOAD: dict = {

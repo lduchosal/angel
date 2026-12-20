@@ -6,13 +6,13 @@ import copy
 import html
 
 import pytest
+from agent_support import approve_in_sql
 from service_support import (
     MERGE_PAYLOAD,
     RUN_PAYLOAD,
     Authenticator,
     Recorder,
     credential_json,
-    no_freshness,
     with_keys,
 )
 from starlette.testclient import TestClient
@@ -22,6 +22,7 @@ from angel_service.journal import Journal
 from angel_service.signature.assertion import b64url_decode
 from angel_service.state import Status
 from angel_service.storage.records import Failure, NewRequest
+from angel_service.storage.runs import record_task, write_result
 from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
 from angel_service.web.display import Visible, summary
@@ -78,9 +79,7 @@ def _page(client, request) -> str:
 
 def test_r_ui_8_pages_need_a_session(data, write, database, journal_stream) -> None:
     config = load_config(write(with_keys(data, {"alice": [ALICE]})))
-    app = build_human_app(
-        config, Worker(database), Journal(journal_stream), no_freshness
-    )
+    app = build_human_app(config, Worker(database), Journal(journal_stream), Recorder())
     anonymous = TestClient(app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.1"})
     for path in ("/", "/requests/018f3c1e-7b2a-7c4d-9e5f-0123456789ab"):
         response = anonymous.get(path, follow_redirects=False)
@@ -307,3 +306,21 @@ def test_r_ui_6_freshness_only_for_pending(
     store.transition(request.id, Status.PENDING, Status.REJECTED, now)
     client.get(f"/requests/{request.id}")
     assert checked == []
+
+
+def test_r_run_10_result_shown(client, deposit, store, database, now) -> None:
+    request = deposit(RUN_PAYLOAD)
+    approve_in_sql(database, request.id)
+    store.transition(request.id, Status.APPROVED, Status.RUNNING, now)
+    record_task(database, request.id, 7712, now)
+    warning = {"code": "revision_mismatch", "message": "révision 1201 exécutée"}
+    result = {"task_id": 7712, "semaphore_status": "running", "warnings": [warning]}
+    write_result(database, request.id, result, now)
+    page = client.get(f"/requests/{request.id}").text
+    assert "Tâche Semaphore n° <strong>7712</strong>, état : running" in page
+    assert '<p class="alert">révision 1201 exécutée</p>' in page
+    failure = Failure("follow_timeout", {}, "suivi plus long que max_follow_seconds")
+    store.transition(request.id, Status.RUNNING, Status.UNKNOWN, now, failure)
+    page = client.get(f"/requests/{request.id}").text
+    assert "suivi plus long que max_follow_seconds" in page
+    assert f"le message est « angel {request.id} »" in page

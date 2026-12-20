@@ -12,7 +12,6 @@ from service_support import (
     Authenticator,
     Recorder,
     credential_json,
-    no_freshness,
     with_keys,
 )
 from starlette.testclient import TestClient
@@ -347,9 +346,7 @@ def test_r_enr_2_enroll_options(data, write, database, journal_stream, now) -> N
     data = with_keys(data, {"alice": [ALICE]})
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(
-        config, Worker(database), Journal(journal_stream), no_freshness
-    )
+    app = build_human_app(config, Worker(database), Journal(journal_stream), Recorder())
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )
@@ -393,9 +390,7 @@ def test_script_reads_only_what_the_service_sends(client, pending, fx) -> None:
     ).json()
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(
-        config, Worker(database), Journal(journal_stream), no_freshness
-    )
+    app = build_human_app(config, Worker(database), Journal(journal_stream), Recorder())
     other = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )
@@ -409,9 +404,7 @@ def test_r_enr_2_unknown_name_not_revealed(
 ) -> None:
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(
-        config, Worker(database), Journal(journal_stream), no_freshness
-    )
+    app = build_human_app(config, Worker(database), Journal(journal_stream), Recorder())
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )

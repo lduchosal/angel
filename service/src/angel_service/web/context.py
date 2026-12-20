@@ -4,7 +4,8 @@ import dataclasses
 import datetime
 import sqlite3
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
+from typing import Protocol
 
 from starlette.requests import Request as HttpRequest
 
@@ -19,9 +20,23 @@ from angel_service.storage.worker import Worker
 from angel_service.web.http import SESSION_COOKIE, ApiError, Limiter
 from angel_service.web.pages import Pages
 
-# Lot 4: refreshes the sources of a pending request and moves it to stale
-# when they changed (R-UI-6). Asynchronous: it asks svn and Semaphore UI.
-Freshness = Callable[[Request], Awaitable[None]]
+
+class Execution(Protocol):
+    """What the page asks of the executions (§6.3, R-UI-6)."""
+
+    async def refresh(self, request: Request) -> None:
+        """Move a pending request to stale if its sources changed.
+
+        Args:
+            request: the request shown or signed.
+        """
+
+    def approved(self, request_id: str) -> None:
+        """Start the execution of a request just approved.
+
+        Args:
+            request_id: the request.
+        """
 
 
 @dataclasses.dataclass
@@ -34,7 +49,7 @@ class Human:
     logins: Logins
     approvals: Approvals
     store: RequestStore
-    freshness: Freshness
+    execution: Execution
     clock: Callable[[], datetime.datetime]
     worker: Worker
     pages: Pages = dataclasses.field(default_factory=Pages)

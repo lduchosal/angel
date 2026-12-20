@@ -9,7 +9,7 @@ from starlette.responses import HTMLResponse
 
 from angel_service.signature.canonical import load_canonical
 from angel_service.storage.records import Request
-from angel_service.web.display import Visible, as_dict, summary
+from angel_service.web.display import Visible, as_dict, as_list, summary
 from angel_service.web.views import merge_view, run_view
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -108,7 +108,22 @@ def detail(request: Request, now: datetime.datetime) -> dict[str, object]:
     run = run_view(payload, show) if payload and request.kind == "run" else None
     merge = merge_view(payload, show) if payload and request.kind == "merge" else None
     reason = show(request.reason)
+    result = request.result or {}
     return {
+        "error_message": (
+            show(request.error.message)
+            if request.error and request.error.message
+            else ""
+        ),
+        "task": (
+            {"id": request.task_id, "status": show(str(result.get("semaphore_status")))}
+            if request.task_id
+            else None
+        ),
+        "warnings": [
+            show(str(as_dict(warning).get("message")))
+            for warning in as_list(result.get("warnings"))
+        ],
         "request": list_item(request, now),
         "run": run,
         "merge": merge,

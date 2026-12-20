@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from agent_support import serving
-from service_support import unix_get
+from service_support import Recorder, unix_get
 from starlette.testclient import TestClient
 
 from angel_service.config import load_config
@@ -152,7 +152,7 @@ def test_t_api_1_routes_kept_apart(
 
 def _routes_kept_apart(agent, config, database, journal_stream) -> None:
     human = TestClient(
-        build_human_app(config, Worker(database), Journal(journal_stream), _ignore),
+        build_human_app(config, Worker(database), Journal(journal_stream), Recorder()),
         base_url=ORIGIN,
         headers={"X-Real-IP": "192.0.2.1", "Origin": ORIGIN},
     )
@@ -166,7 +166,7 @@ def _routes_kept_apart(agent, config, database, journal_stream) -> None:
 
 
 async def _ignore(_request: object) -> None:
-    """No freshness check."""
+    """Stands for an application: never called."""
 
 
 # -- the service, in this process --------------------------------------------

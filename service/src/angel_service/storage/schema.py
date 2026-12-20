@@ -38,9 +38,14 @@ CREATE TABLE requests (
     decided_by TEXT,
     decision_comment TEXT CHECK (length(decision_comment) BETWEEN 1 AND 500),
     error_message TEXT CHECK (length(error_message) BETWEEN 1 AND 500),
+    dispatched_at TEXT,
+    task_id INTEGER CHECK (task_id > 0),
     CHECK (error_message IS NULL OR error_code IS NOT NULL),
+    CHECK (dispatched_at IS NULL OR status IN ('running', 'done', 'failed', 'unknown')),
+    CHECK (task_id IS NULL OR dispatched_at IS NOT NULL),
+    CHECK (result IS NULL OR dispatched_at IS NOT NULL),
     CHECK (decided_by IS NULL OR status IN (
-        'approved', 'running', 'done', 'failed', 'unknown', 'rejected'
+        'approved', 'running', 'done', 'failed', 'unknown', 'rejected', 'stale'
     )),
     CHECK (decision_comment IS NULL OR (decided_by IS NOT NULL AND status = 'rejected')),
     CHECK ((payload IS NULL) = (payload_sha256 IS NULL)),
@@ -93,6 +98,22 @@ CREATE TRIGGER requests_decision_frozen
 BEFORE UPDATE OF decided_by, decision_comment ON requests
 WHEN OLD.status <> 'pending' OR NEW.status NOT IN ('approved', 'rejected')
 BEGIN SELECT RAISE(ABORT, 'décision écrite seulement en quittant pending'); END;
+
+-- An execution is dispatched once, to one task, and its result is written
+-- only while it runs (R-REC-4).
+CREATE TRIGGER requests_dispatch_frozen
+BEFORE UPDATE OF dispatched_at ON requests
+WHEN NEW.dispatched_at IS NOT OLD.dispatched_at
+    AND (OLD.dispatched_at IS NOT NULL OR NEW.status <> 'running')
+BEGIN SELECT RAISE(ABORT, 'envoi déjà enregistré'); END;
+
+CREATE TRIGGER requests_task_frozen BEFORE UPDATE OF task_id ON requests
+WHEN OLD.task_id IS NOT NULL OR OLD.status <> 'running'
+BEGIN SELECT RAISE(ABORT, 'tâche déjà enregistrée'); END;
+
+CREATE TRIGGER requests_result_while_running BEFORE UPDATE OF result ON requests
+WHEN OLD.status <> 'running'
+BEGIN SELECT RAISE(ABORT, 'résultat écrit seulement pendant l''exécution'); END;
 
 CREATE TRIGGER requests_kept BEFORE DELETE ON requests
 BEGIN SELECT RAISE(ABORT, 'demande conservée'); END;

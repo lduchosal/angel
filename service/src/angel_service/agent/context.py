@@ -7,6 +7,7 @@ from collections.abc import Callable
 from angel_service.agent.health import Probe
 from angel_service.agent.preparation import Preparations
 from angel_service.config import Config
+from angel_service.run.execute import Runs
 from angel_service.storage.requests import RequestStore
 from angel_service.storage.worker import Worker
 
@@ -22,6 +23,7 @@ class AgentSide:
     worker: Worker
     store: RequestStore
     preparations: Preparations
+    runs: Runs
     probes: dict[str, Probe]
     clock: Callable[[], datetime.datetime]
     deposit_wait: float = DEPOSIT_WAIT

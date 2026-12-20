@@ -24,6 +24,8 @@ class Event(enum.StrEnum):
     APPROVAL_REFUSED = "approval.refused"
     LOGIN_SUCCEEDED = "login.succeeded"
     LOGIN_FAILED = "login.failed"
+    EXECUTION_DISPATCHED = "execution.dispatched"
+    EXECUTION_FINISHED = "execution.finished"
 
 
 class Level(enum.StrEnum):

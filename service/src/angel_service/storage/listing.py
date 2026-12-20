@@ -11,7 +11,7 @@ FINISHED_SHOWN = 100
 _LIST = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
     " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
-    " decided_by, decision_comment, error_message"
+    " decided_by, decision_comment, error_message, dispatched_at, task_id, result"
     " FROM requests WHERE status IN ('preparing', 'pending', 'approved', 'running')"
     " OR id IN (SELECT id FROM requests WHERE status NOT IN"
     " ('preparing', 'pending', 'approved', 'running')"
@@ -42,7 +42,7 @@ FINISHED_FOR_AGENT = 50
 _AGENT_OPEN = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
     " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
-    " decided_by, decision_comment, error_message"
+    " decided_by, decision_comment, error_message, dispatched_at, task_id, result"
     " FROM requests WHERE agent = ?"
     " AND status IN ('preparing', 'pending', 'approved', 'running')"
     " ORDER BY created_at DESC, rowid DESC"
@@ -50,7 +50,7 @@ _AGENT_OPEN = (
 _AGENT_FINISHED = (
     "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
     " error_code, error_details, created_at, updated_at, pending_at, expires_at,"
-    " decided_by, decision_comment, error_message"
+    " decided_by, decision_comment, error_message, dispatched_at, task_id, result"
     " FROM requests WHERE agent = ?"
     " AND status NOT IN ('preparing', 'pending', 'approved', 'running')"
     " ORDER BY updated_at DESC, rowid DESC LIMIT ?"

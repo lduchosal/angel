@@ -18,13 +18,15 @@ JsonObject = dict[str, object]
 class SemaphoreError(Refusal):
     """Semaphore unreachable, or an answer that is not what annex B says."""
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, status: int | None = None) -> None:
         """Code semaphore_error, without the URL or the token (R-API-5).
 
         Args:
             message: what failed.
+            status: the HTTP status of the answer; None when there was none.
         """
         super().__init__(code="semaphore_error", message=message)
+        self.status = status
 
 
 class Semaphore:
@@ -101,6 +103,43 @@ class Semaphore:
             raise SemaphoreError(message)
         return value
 
+    async def post(self, path: str, body: JsonObject) -> object:
+        """POST once to the project; never repeated, here or by httpx (R-RUN-7).
+
+        Args:
+            path: such as /tasks.
+            body: the JSON object to send.
+
+        Returns:
+            The decoded JSON of the answer.
+
+        Raises:
+            SemaphoreError: with the HTTP status of an error answer, or no
+                status when the answer was lost: the task may exist.
+        """
+        try:
+            response = await self._client.post(path, json=body, headers=self._headers())
+        except httpx.HTTPError as exc:
+            message = f"Semaphore injoignable ({type(exc).__name__})"
+            raise SemaphoreError(message) from None
+        return _decoded(response)
+
+    async def user_id(self) -> int:
+        """The account of the service, owner of the tasks it creates.
+
+        Returns:
+            Its number.
+
+        Raises:
+            SemaphoreError: unreachable, or an unexpected answer.
+        """
+        user = await self.get(f"{self._config.url}/api/user")
+        number = user.get("id") if isinstance(user, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool):
+            message = "réponse de Semaphore inattendue : utilisateur"
+            raise SemaphoreError(message)
+        return number
+
     async def close(self) -> None:
         """Close the connections."""
         await self._client.aclose()
@@ -113,14 +152,16 @@ def _decoded(response: httpx.Response) -> object:
         response: the answer.
 
     Returns:
-        The decoded JSON.
+        The decoded JSON; None for an empty body.
 
     Raises:
         SemaphoreError: an error status, or a body that is not JSON.
     """
     if not response.is_success:
         message = f"Semaphore a répondu {response.status_code}"
-        raise SemaphoreError(message)
+        raise SemaphoreError(message, response.status_code)
+    if not response.content:
+        return None  # 204, as after stopping a task
     try:
         return json.loads(response.content)
     except ValueError:

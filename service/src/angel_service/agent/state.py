@@ -5,11 +5,6 @@ from angel_service.state import Status
 from angel_service.storage.records import Failure, Request
 from angel_service.web.display import summary
 
-# A human signed these; the rejected ones keep their decider for the page only.
-_SIGNED = frozenset(
-    {Status.APPROVED, Status.RUNNING, Status.DONE, Status.FAILED, Status.UNKNOWN}
-)
-
 
 def error_body(failure: Failure) -> dict[str, object]:
     """The error of a request, in the form of §10.
@@ -42,7 +37,8 @@ def request_state(
         (R-API-3).
     """
     payload = load_canonical(request.payload) if request.payload else None
-    signed = request.status in _SIGNED
+    # The decider of a rejected request is shown on the page only.
+    signed = request.status != Status.REJECTED
     return {
         "id": request.id,
         "kind": request.kind,
@@ -54,6 +50,6 @@ def request_state(
         "created_at": request.created_at,
         "expires_at": request.expires_at,
         "approved_by": request.decided_by if signed else None,
-        "result": None,
+        "result": request.result,
         "error": error_body(request.error) if request.error else None,
     }
