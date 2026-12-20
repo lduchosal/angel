@@ -1,0 +1,2 @@
+snapshot,package,version,repo,attested,score,scorecard_date,scorecard_source,Maintained,Code-Review,Dangerous-Workflow,Signed-Releases,Branch-Protection,Token-Permissions,Pinned-Dependencies,Vulnerabilities,Security-Policy,Packaging,Binary-Artifacts,Fuzzing,SAST,CI-Tests,CII-Best-Practices,Contributors,Dependency-Update-Tool,License
+2026-12-20T13:28Z,click,8.5.1,github.com/pallets/click,yes,7.3,2026-11-30,openssf,10,8,10,0,3,10,8,,9,10,10,10,0,,0,,,10

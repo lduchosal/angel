@@ -1,0 +1,19 @@
+# Outils de développement et de contrôle (doc/quality.md). Jamais installés
+# en production : les dépendances d'exécution sont dans service/, mcp/ et cli/.
+pytest>=8.4
+pytest-cov>=7.0
+tomli-w>=1.2
+black>=25.0
+isort>=6.0
+docformatter>=1.7
+absolufy-imports>=0.3.1
+ruff>=0.16
+flake8>=7.3
+flake8-docstrings-complete>=1.3
+mypy>=1.18
+interrogate>=1.7
+vulture>=2.14
+refurb>=2.2
+deptry>=0.25
+pip-audit>=2.10
+certifi>=2024.2

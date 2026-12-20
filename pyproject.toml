@@ -1,0 +1,119 @@
+# Configuration commune des outils de qualité (doc/quality.md).
+# Ce fichier ne décrit aucun paquet : angel-service, angel-mcp et angel-cli ont
+# chacun leur pyproject.toml, dans service/, mcp/ et cli/.
+
+# -- Ruff ---------------------------------------------------------------------
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+extend-exclude = ["extension", "e2e"]
+
+[tool.ruff.lint]
+# Jeu étendu de kenboard, plus S (sécurité, bandit) : doc/quality.md.
+extend-select = [
+    "E4", "E7", "E9", "E501", "W",
+    "D",       # pydocstyle, convention google
+    "DTZ",     # datetimes naïfs
+    "FURB",    # refurb-ruff
+    "RUF",
+    "ANN",     # annotations complètes
+    "ARG",     # arguments inutilisés
+    "C901",    # complexité cyclomatique ≤ 10
+    "EM",      # messages d'exception via variable
+    "FBT",     # booléens keyword-only
+    "G",       # logging
+    "PERF",
+    "PLC0415", # imports en tête de module
+    "PLR",     # pylint-refactor
+    "PTH",     # pathlib
+    "SLF",     # accès privés
+    "TRY",
+    "S",       # sécurité
+    "B", "UP", "SIM", "BLE",
+]
+# flake8 garde les règles DCO (complétude des docstrings).
+external = ["DCO"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["angel_service", "angel_mcp", "angel_cli"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 125
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Tests : assert (S101), docstrings, valeurs magiques et appels de processus
+# sont la matière même d'un test. Le gate métrique ne mesure que src/.
+"*/tests/**" = ["S101", "S603", "S607", "D", "ANN", "PLR2004", "PLR0913", "SLF", "FBT", "ARG"]
+# Outils du dépôt : ils lancent des programmes du venv et lisent leur sortie.
+"scripts/**" = ["S603", "S607", "S310", "T201"]
+
+# -- Black, isort, docformatter -----------------------------------------------
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+known_first_party = ["angel_service", "angel_mcp", "angel_cli"]
+
+[tool.docformatter]
+recursive = true
+wrap-summaries = 88
+wrap-descriptions = 88
+close-quotes-on-newline = true
+
+# -- mypy ---------------------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+files = ["service/src", "mcp/src", "cli/src", "scripts"]
+
+# -- pytest et couverture -----------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["service/tests", "mcp/tests", "cli/tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
+# Un avertissement fait échouer la suite (doc/quality.md, principe 1).
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["angel_service", "angel_mcp", "angel_cli"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if __name__ == .__main__.:"]
+
+# -- interrogate, vulture -----------------------------------------------------
+
+[tool.interrogate]
+fail-under = 95
+ignore-init-method = true
+ignore-init-module = false
+exclude = ["service/tests", "mcp/tests", "cli/tests", "extension", "e2e"]
+verbose = 0
+
+[tool.vulture]
+min_confidence = 60
+paths = ["service", "mcp", "cli", "scripts"]
+
+# -- GuardDog (scripts/guarddog_gate.py) --------------------------------------
+# Faux positifs, un par (paquet, règle, fichiers), ajoutés seulement après avoir
+# lu le code signalé ; ``reason`` et numéro d'issue obligatoires (doc/quality.md).
+# [[tool.angel.guarddog.allow]]
+# package = "..."
+# rule = "..."
+# files = ["..."]
+# reason = "... — issue #N"

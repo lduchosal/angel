@@ -1,0 +1,6 @@
+# flake8 ne porte que les règles DCO (flake8-docstrings-complete : arguments,
+# retours et exceptions documentés). Tout le reste est porté par ruff.
+[flake8]
+select = DCO
+extend-ignore = DCO020, DCO030, DCO031, DCO060
+exclude = .git,__pycache__,.venv,build,dist,.mypy_cache,node_modules

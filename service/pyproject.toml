@@ -1,0 +1,23 @@
+[project]
+name = "angel-service"
+dynamic = ["version"]
+description = "Human signature (WebAuthn) before an AI agent's merge or Semaphore run"
+license = "MIT"
+requires-python = ">=3.12"
+# Dépendances d'exécution autorisées (specification-service.md §3.1) :
+# webauthn, starlette, uvicorn, httpx, jinja2. Chacune est ajoutée ici
+# avec le lot qui l'utilise.
+dependencies = []
+
+[project.scripts]
+angel-service = "angel_service.main:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "angel_service.__version__" }
+
+[tool.deptry]
+known_first_party = ["angel_service"]

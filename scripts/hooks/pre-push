@@ -1,0 +1,10 @@
+#!/bin/sh
+# Bloque un push dont les contrôles qualité échouent (doc/quality.md).
+# Activation, une fois par copie de travail :
+#   git config core.hooksPath scripts/hooks
+# Les contrôles portent sur la copie de travail : committer avant de pousser.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "pre-push : modifications non committées ; committer ou remiser avant de pousser." >&2
+    exit 1
+fi
+exec "$(git rev-parse --show-toplevel)/scripts/publish.sh" --quality

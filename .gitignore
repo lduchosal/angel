@@ -225,3 +225,8 @@ __marimo__/
 
 # JetBrains
 .idea/
+
+# Outils de développement
+logs/
+node_modules/
+.publish.lock

@@ -88,6 +88,12 @@ Every pull request must pass all quality checks:
 ./scripts/publish.sh --quality
 ```
 
+To run them before every push, enable the hook once per working copy:
+
+```sh
+git config core.hooksPath scripts/hooks
+```
+
 Never include real hostnames, credentials, logs or configuration in issues, tests or commits. Use `example.org`.
 
 ## Reporting a vulnerability
