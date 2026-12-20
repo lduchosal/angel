@@ -1,4 +1,9 @@
-"""The guard and the routes of §6: T-MCP-1, 2, 6, 9, 10, 13, 14, R-MCP-27."""
+"""The guard and the routes of §6.
+
+T-MCP-1 (R-MCP-8, R-MCP-9, R-MCP-11, R-MCP-31), T-MCP-2 (R-MCP-10), T-MCP-6 (R-MCP-18,
+R-MCP-20), T-MCP-9, T-MCP-10 (R-MCP-23), T-MCP-13 (R-MCP-12, R-MCP-29), T-MCP-14,
+R-MCP-17, R-MCP-19, R-MCP-22, R-MCP-27.
+"""
 
 import concurrent.futures
 import json

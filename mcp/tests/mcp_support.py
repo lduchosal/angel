@@ -96,8 +96,14 @@ def _config(path: Path, port: int) -> McpConfig:
 
 
 @contextlib.contextmanager
-def running(config_path: Path, timeout: float = 5.0) -> Iterator[Running]:
-    """Run angel-mcp, on a port already bound, before a fake service."""
+def running(
+    config_path: Path, timeout: float = 5.0, *, fake_service: bool = True
+) -> Iterator[Running]:
+    """Run angel-mcp, on a port already bound, before a fake service.
+
+    Without fake_service, angel-mcp calls whatever serves service_socket: the real
+    service in T-E2E-1.
+    """
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
@@ -118,7 +124,12 @@ def running(config_path: Path, timeout: float = 5.0) -> Iterator[Running]:
             await service.close()
 
     thread = threading.Thread(target=asyncio.run, args=(serve(),), daemon=True)
-    with serving(fake, config.service_socket):
+    behind = (
+        serving(fake, config.service_socket)
+        if fake_service
+        else contextlib.nullcontext()
+    )
+    with behind:
         thread.start()
         deadline = time.monotonic() + 10
         while not server.started and time.monotonic() < deadline:

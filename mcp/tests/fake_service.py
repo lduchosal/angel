@@ -31,7 +31,7 @@ STATE = {
     "result": None,
     "error": None,
 }
-OUTPUT = {"offset": 0, "next_offset": 12, "complete": True, "content": "ok: [web1]\n"}
+OUTPUT = {"text": "ok: [web1]\n", "next_offset": 11, "complete": True}
 
 
 @dataclasses.dataclass

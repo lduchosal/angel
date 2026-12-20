@@ -1,4 +1,9 @@
-"""The five tools, through the official client: T-MCP-2 to 6, 8, 11."""
+"""The five tools, through the official client.
+
+T-MCP-2 (R-MCP-10), T-MCP-3 (R-MCP-31), T-MCP-4 (R-MCP-3, R-MCP-13), T-MCP-5 (R-MCP-13,
+R-MCP-15), T-MCP-6 (R-MCP-20), T-MCP-7 (R-MCP-26), T-MCP-8 (R-MCP-21), T-MCP-9
+(R-MCP-19), T-MCP-11 (R-MCP-24), R-MCP-14, R-MCP-16.
+"""
 
 import asyncio
 import contextlib
