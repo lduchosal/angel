@@ -128,15 +128,30 @@ def test_r_sig_5_10_other_key(key: Authenticator) -> None:
         {1: 2, 3: -7, -1: 2, -2: bytes(48), -3: bytes(48)},
         {1: 3, 3: -257, -1: bytes(256), -2: b"\x01\x00\x01"},
         {1: 1, 3: -8, -1: 7, -2: bytes(57)},
+        {1: 1, 3: -7, -1: 1, -2: bytes(32), -3: bytes(32)},
     ],
-    ids=["es384", "es256-on-p384", "rs256", "ed448"],
+    ids=["es384", "es256-on-p384", "rs256", "ed448", "es256-as-okp"],
 )
 def test_r_sig_5_9_algorithm(key: Authenticator, cose) -> None:
     with pytest.raises(SignatureInvalidError, match="algorithme"):
         verify_assertion(key.sign(CHALLENGE), EXPECTED, cbor2.dumps(cose), 0)
 
 
-@pytest.mark.parametrize("public_key", [b"\xa0", b"\xff\xff", b"\xa1\x01"])
+@pytest.mark.parametrize(
+    "public_key",
+    [
+        b"\xa0",
+        b"\xff\xff",
+        b"\xa1\x01",
+        b"\xa1\x01\x02",
+        b"\x80",
+        b"\x04" + bytes(64),
+        cbor2.dumps({1: 2, 3: -7, -1: 1, -2: bytes(31), -3: bytes(32)}),
+        cbor2.dumps({1: 2, 3: -7, -1: 1, -2: bytes(32)}),
+        cbor2.dumps({1: 1, 3: -8, -1: 6, -2: "x" * 32}),
+        b"\xa2\x01\x01\x01\x02",  # the same label twice
+    ],
+)
 def test_r_sig_5_9_malformed_key(key: Authenticator, public_key) -> None:
     with pytest.raises(SignatureInvalidError, match="clé publique illisible"):
         verify_assertion(key.sign(CHALLENGE), EXPECTED, public_key, 0)

@@ -15,8 +15,7 @@ import hmac
 import json
 
 from webauthn import verify_authentication_response
-from webauthn.helpers import decode_credential_public_key
-from webauthn.helpers.cose import COSECRV, COSEAlgorithmIdentifier
+from webauthn.helpers import parse_cbor
 from webauthn.helpers.exceptions import WebAuthnException
 from webauthn.helpers.structs import (
     AuthenticationCredential,
@@ -27,10 +26,11 @@ _FLAG_UP = 0x01
 _FLAG_UV = 0x04
 _FLAGS_OFFSET = 32
 _MIN_AUTHENTICATOR_DATA = 37
-_ALLOWED_KEYS = {
-    COSEAlgorithmIdentifier.ECDSA_SHA_256: COSECRV.P256,
-    COSEAlgorithmIdentifier.EDDSA: COSECRV.ED25519,
-}
+# COSE labels (RFC 9053): key type, algorithm, curve, coordinates.
+_KTY, _ALG, _CRV, _X, _Y = 1, 3, -1, -2, -3
+_ES256 = (2, -7, 1)  # EC2, ES256, P-256
+_EDDSA = (1, -8, 6)  # OKP, EdDSA, Ed25519
+_COORDINATE = 32
 
 
 class SignatureInvalidError(Exception):
@@ -235,6 +235,9 @@ def _check_flags(authenticator_data: bytes, rp_id: str) -> None:
 def _check_algorithm(public_key: bytes) -> None:
     """Point 9: ES256 on P-256 (-7) or EdDSA on Ed25519 (-8), nothing else.
 
+    The COSE key is read here, before webauthn, whose older releases raise
+    KeyError, TypeError or AttributeError on a malformed key.
+
     Args:
         public_key: the COSE key of the credential.
 
@@ -242,11 +245,20 @@ def _check_algorithm(public_key: bytes) -> None:
         SignatureInvalidError: another algorithm or curve, or a malformed key.
     """
     try:
-        decoded = decode_credential_public_key(public_key)
-    except (WebAuthnException, IndexError, ValueError):
+        key = parse_cbor(public_key)
+    except WebAuthnException:
+        key = None
+    if not isinstance(key, dict) or _KTY not in key or _ALG not in key:
         message = "clé publique illisible"
-        raise SignatureInvalidError(message) from None
-    curve = getattr(decoded, "crv", None)
-    if decoded.alg not in _ALLOWED_KEYS or _ALLOWED_KEYS[decoded.alg] != curve:
-        message = f"algorithme {decoded.alg} refusé"
+        raise SignatureInvalidError(message)
+    shape = (key.get(_KTY), key.get(_ALG), key.get(_CRV))
+    coordinates = [_X] if shape == _EDDSA else [_X, _Y] if shape == _ES256 else []
+    if not coordinates:
+        message = f"algorithme {key.get(_ALG)} refusé"
+        raise SignatureInvalidError(message)
+    if any(
+        not isinstance(key.get(name), bytes) or len(key[name]) != _COORDINATE
+        for name in coordinates
+    ):
+        message = "clé publique illisible"
         raise SignatureInvalidError(message)
