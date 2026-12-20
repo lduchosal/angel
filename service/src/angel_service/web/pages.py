@@ -10,7 +10,8 @@ from starlette.responses import HTMLResponse
 from angel_service.signature.canonical import load_canonical
 from angel_service.storage.records import Request
 from angel_service.web.display import Visible, as_dict, as_list, summary
-from angel_service.web.views import merge_view, run_view
+from angel_service.web.merge_view import merge_view
+from angel_service.web.views import run_view
 
 TEMPLATES = Path(__file__).parent / "templates"
 STATUS_LABELS = {
@@ -93,12 +94,15 @@ def list_item(request: Request, now: datetime.datetime) -> dict[str, object]:
     }
 
 
-def detail(request: Request, now: datetime.datetime) -> dict[str, object]:
+def detail(
+    request: Request, now: datetime.datetime, diffs: bytes | None = None
+) -> dict[str, object]:
     """Everything the detail page shows (§11.2, §11.3).
 
     Args:
         request: the request.
         now: the current time.
+        diffs: the diffs frozen with the payload of a merge.
 
     Returns:
         The context of ``detail.html``.
@@ -106,15 +110,13 @@ def detail(request: Request, now: datetime.datetime) -> dict[str, object]:
     show = Visible()
     payload = as_dict(load_canonical(request.payload)) if request.payload else None
     run = run_view(payload, show) if payload and request.kind == "run" else None
-    merge = merge_view(payload, show) if payload and request.kind == "merge" else None
+    merge = None
+    if payload and request.kind == "merge":
+        merge = merge_view(payload, diffs, show)
     reason = show(request.reason)
     result = request.result or {}
     return {
-        "error_message": (
-            show(request.error.message)
-            if request.error and request.error.message
-            else ""
-        ),
+        "error_message": show(request.error.message) if request.error else "",
         "task": (
             {"id": request.task_id, "status": show(str(result.get("semaphore_status")))}
             if request.task_id

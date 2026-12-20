@@ -33,29 +33,6 @@ class RunView:
     arguments: str | None
 
 
-@dataclasses.dataclass(frozen=True)
-class FileView:
-    """One path of a merge."""
-
-    path: str
-    action: str
-    binary: bool
-    sha256: str
-    properties_changed: bool
-
-
-@dataclasses.dataclass(frozen=True)
-class MergeView:
-    """Detail of a merge, in the order of §11.3."""
-
-    branches: int
-    repos: str
-    counts: str
-    attention: list[str]
-    merges: list[tuple[list[Row], list[FileView]]]
-    message: str
-
-
 def run_view(payload: dict[str, object], show: Visible) -> RunView:
     """Build the detail of a run.
 
@@ -91,46 +68,6 @@ def run_view(payload: dict[str, object], show: Visible) -> RunView:
         real=params.get("check") is not True,
         rows=rows,
         arguments=None if arguments in {"[]", None} else show(arguments),
-    )
-
-
-def merge_view(payload: dict[str, object], show: Visible) -> MergeView:
-    """Build the detail of a merge.
-
-    Args:
-        payload: the stored merge payload.
-        show: makes every text visible, and remembers alerts.
-
-    Returns:
-        The view.
-    """
-    merges = [as_dict(item) for item in as_list(payload.get("merges"))]
-    files = [_file(as_dict(f), show) for m in merges for f in as_list(m.get("files"))]
-    actions = [f.action for f in files]
-    counts = ", ".join(
-        f"{actions.count(action)} {label}"
-        for action, label in (
-            ("modified", "modifié(s)"),
-            ("added", "ajouté(s)"),
-            ("deleted", "supprimé(s)"),
-            ("replaced", "remplacé(s)"),
-            ("property", "propriétés seules"),
-        )
-        if action in actions
-    )
-    attention = [
-        f"Binaire : {f.path} (SHA-256 {f.sha256})" for f in files if f.binary
-    ] + [f"Suppression : {f.path}" for f in files if f.action == "deleted"]
-    attention += [
-        f"Propriétés modifiées : {f.path}" for f in files if f.properties_changed
-    ]
-    return MergeView(
-        branches=len(merges),
-        repos=show(", ".join(str(m.get("repo")) for m in merges)),
-        counts=counts or "aucun fichier",
-        attention=attention,
-        merges=[(_merge_rows(m, show), _files(m, show)) for m in merges],
-        message=show(payload.get("message")),
     )
 
 
@@ -191,56 +128,6 @@ def _revision(payload: dict[str, object]) -> str:
     """
     code = as_dict(payload.get("code"))
     return f"{code.get('repo')} r{code.get('revision')}"
-
-
-def _merge_rows(merge: dict[str, object], show: Visible) -> list[Row]:
-    """Revisions of one repository of a merge.
-
-    Args:
-        merge: one element of ``merges``.
-        show: makes the text visible.
-
-    Returns:
-        The rows.
-    """
-    return [
-        Row("Dépôt", show(merge.get("repo"))),
-        Row("Branche", show(f"{merge.get('branch')} r{merge.get('branch_revision')}")),
-        Row("trunk", show(f"r{merge.get('trunk_revision')}")),
-        Row("Empreinte du diff", show(merge.get("diff_sha256"))),
-    ]
-
-
-def _files(merge: dict[str, object], show: Visible) -> list[FileView]:
-    """Files of one repository of a merge.
-
-    Args:
-        merge: one element of ``merges``.
-        show: makes the text visible.
-
-    Returns:
-        The files.
-    """
-    return [_file(as_dict(item), show) for item in as_list(merge.get("files"))]
-
-
-def _file(item: dict[str, object], show: Visible) -> FileView:
-    """One path of a merge.
-
-    Args:
-        item: one element of ``files``.
-        show: makes the text visible.
-
-    Returns:
-        The file.
-    """
-    return FileView(
-        path=show(item.get("path")),
-        action=show(item.get("action")),
-        binary=item.get("binary") is True,
-        sha256=show(item.get("sha256")),
-        properties_changed=item.get("properties_changed") is True,
-    )
 
 
 def _json(value: object, show: Visible) -> str:

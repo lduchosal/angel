@@ -30,20 +30,26 @@
 {% for line in merge.attention %}<li>{{ line }}</li>{% endfor %}
 </ul>
 {% endif %}
-{% for rows, files in merge.merges %}
+{% if merge.diff_error %}<p class="alert">Diff enregistré illisible ou différent de son empreinte ({{ merge.diff_error }}) : cette demande ne peut pas être signée.</p>{% endif %}
+{% for repo in merge.merges %}
 <section>
 <dl>
-{% for row in rows %}<dt>{{ row.label }}</dt><dd>{{ row.value }}</dd>{% endfor %}
+{% for label, value in repo.rows %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}
 </dl>
 <table>
   <thead><tr><th>Chemin</th><th>Action</th><th>Empreinte</th></tr></thead>
   <tbody>
-  {% for file in files %}
-    <tr><td><code>{{ file.path }}</code></td><td>{{ file.action }}{% if file.binary %} (binaire){% endif %}{% if file.properties_changed %} (propriétés){% endif %}</td><td><code>{{ file.sha256 }}</code></td></tr>
+  {% for file in repo.files %}
+    <tr><td><code>{{ file.path }}</code></td><td>{{ file.action }}{% if file.binary %} (binaire, {{ file.size }} octets){% endif %}{% if file.properties_changed %} (propriétés){% endif %}</td><td><code>{{ file.sha256 }}</code></td></tr>
   {% endfor %}
   </tbody>
 </table>
-<p class="alert">Le diff complet n'est pas encore affiché par cette version : ne signez pas un merge sans l'avoir relu ailleurs.</p>
+<h2>Diff complet</h2>
+{% for block in repo.blocks %}
+{% if block.folded %}<details><summary>svn:mergeinfo, {{ block.lines }} ligne{{ "s" if block.lines > 1 }} repliée{{ "s" if block.lines > 1 }}</summary><pre class="diff">{{ block.text }}</pre></details>
+{% else %}<pre class="diff">{{ block.text }}</pre>
+{% endif %}
+{% endfor %}
 </section>
 {% endfor %}
 <h2>Message de commit</h2>
@@ -67,7 +73,7 @@
   <label for="comment">Commentaire du refus (facultatif)</label>
   <textarea id="comment" maxlength="500"></textarea>
   <button type="button" id="reject">Refuser</button>
-  <button type="button" id="sign" class="primary" disabled>Signer et exécuter</button>
+  {% if not (merge and merge.diff_error) %}<button type="button" id="sign" class="primary" disabled>Signer et exécuter</button>{% endif %}
 </div>
 {% endif %}
 </article>

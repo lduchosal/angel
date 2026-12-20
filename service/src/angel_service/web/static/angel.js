@@ -186,8 +186,12 @@ async function followStatus(article, button) {
 function setupDetail() {
   const article = document.getElementById("request");
   const button = document.getElementById("sign");
+  const refuse = document.getElementById("reject");
+  if (refuse !== null) {
+    refuse.addEventListener("click", () => reject(article));
+  }
   if (button === null) {
-    return;
+    return; // not pending, or a merge whose diff cannot be shown
   }
   // R-UI-5: inactive until the page is fully loaded, and as soon as the
   // request is no longer pending.
@@ -196,7 +200,6 @@ function setupDetail() {
   });
   setInterval(() => followStatus(article, button), REFRESH_MS);
   button.addEventListener("click", () => sign(article, button));
-  document.getElementById("reject").addEventListener("click", () => reject(article));
 }
 
 function credentialBlock(label, created) {

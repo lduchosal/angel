@@ -5,71 +5,15 @@ from pathlib import Path
 
 import pytest
 from agent_support import serving
-from svn_support import BRANCH, SVN, Served, put, serving_svn
+from svn_support import BRANCH, SVN, Served, deposit_merge, on_branch, payload_of, put
 
 from angel_service.merge.diffs import unpack
-from angel_service.signature.canonical import load_canonical
 from angel_service.storage.runs import read_diffs
 
-TRUNK_FILES = {"a.txt": "un\n", "é t.txt": "garder\n", "bin.dat": b"\x00\x01"}
-
 
 @pytest.fixture
-def served(tmp_path: Path):
-    with serving_svn(tmp_path) as served:
-
-        def base(copy: Path) -> None:
-            for path, content in TRUNK_FILES.items():
-                put(copy, path, content)
-            served.svn("add", "-q", "--force", ".", cwd=copy)
-            served.svn(
-                "propset",
-                "-q",
-                "svn:mime-type",
-                "application/octet-stream",
-                "bin.dat",
-                cwd=copy,
-            )
-
-        served.change("trunk", base)
-        served.branch()
-        yield served
-
-
-@pytest.fixture
-def api(data, write, state_dir, served: Served):
-    data["svn"]["binary"] = SVN
-    data["repositories"] = [{"name": "playbooks", "url": served.url, "trunk": "trunk"}]
-    with serving(write(data), state_dir, real_svn=True, deposit_wait=30) as api:
-        yield api
-
-
-def _deposit(api, revision: int, message: str = "web: corrige le vhost", **merge):
-    body = {
-        "kind": "merge",
-        "agent": "agent-a",
-        "task": "1400",
-        "reason": "Fusionner la correction",
-        "merge": {
-            "message": message,
-            "merges": [{"repo": "playbooks", "revision": revision}],
-        }
-        | merge,
-    }
-    return api.client.post("/v1/requests", json=body)
-
-
-def _payload(api, request_id: str) -> dict:
-    request = api.db(api.side.store.get, request_id)
-    return load_canonical(request.payload)
-
-
-def _on_branch(served: Served, edit) -> int:
-    def changed(copy: Path) -> None:
-        edit(copy)
-        served.svn("add", "-q", "--force", ".", cwd=copy)
-
-    return served.change(BRANCH, changed)
+def api(merge_api):
+    return merge_api
 
 
 def _sha(content: bytes | str) -> str:
@@ -91,19 +35,21 @@ def test_r_mrg_9_payload_of_a_merge(api, served: Served) -> None:
             "propset", "-q", "svn:externals", "x https://example.org/x", ".", cwd=copy
         )
 
-    revision = _on_branch(served, edit)
-    response = _deposit(api, revision)
+    revision = on_branch(served, edit)
+    response = deposit_merge(api, revision)
     assert response.status_code == 201, response.text
     request_id = response.json()["id"]
-    payload = _payload(api, request_id)
-    assert payload["kind"] == "merge" and payload["message"] == "web: corrige le vhost"
+    payload = payload_of(api, request_id)
+    assert payload["kind"] == "merge"
+    assert payload["message"] == "web: corrige le vhost"
     assert (payload["version"], payload["agent"], payload["task"]) == (
         1,
         "agent-a",
         "1400",
     )
     (part,) = payload["merges"]
-    assert part["repo"] == "playbooks" and part["branch"] == BRANCH
+    assert part["repo"] == "playbooks"
+    assert part["branch"] == BRANCH
     assert part["branch_revision"] == revision
     assert part["trunk_revision"] == served.last("trunk")
     files = {item["path"]: item for item in part["files"]}
@@ -147,8 +93,10 @@ def test_r_mrg_9_payload_of_a_merge(api, served: Served) -> None:
     stored = api.db(read_diffs, api.side.worker.connection, request_id)
     (shown,) = unpack(stored, payload)
     assert hashlib.sha256(shown.diff).hexdigest() == part["diff_sha256"]
-    assert b"+deux" in shown.diff and b"svn:externals" in shown.diff
-    assert b"/tmp" not in shown.diff and str(served.root).encode() not in shown.diff
+    assert b"+deux" in shown.diff
+    assert b"svn:externals" in shown.diff
+    assert b"/tmp" not in shown.diff
+    assert str(served.root).encode() not in shown.diff
     assert shown.sizes[paths.index("bin.dat")] == 2
 
 
@@ -161,10 +109,10 @@ def test_t_mrg_6_awkward_names(api, served: Served) -> None:
         served.svn("add", "-q", "--force", ".", cwd=copy)
         served.svn("copy", "-q", "--", "./-tiret.txt@", "./-copie@1.txt@", cwd=copy)
 
-    revision = _on_branch(served, edit)
-    response = _deposit(api, revision)
+    revision = on_branch(served, edit)
+    response = deposit_merge(api, revision)
     assert response.status_code == 201, response.text
-    (part,) = _payload(api, response.json()["id"])["merges"]
+    (part,) = payload_of(api, response.json()["id"])["merges"]
     files = {item["path"]: item for item in part["files"]}
     for name in names:
         assert files[name]["sha256"] == _sha(name)
@@ -175,8 +123,8 @@ def test_t_mrg_6_awkward_names(api, served: Served) -> None:
 
 def test_t_mrg_1_text_conflict(api, served: Served) -> None:
     served.change("trunk", lambda copy: put(copy, "a.txt", "trunk\n"))
-    revision = _on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
-    response = _deposit(api, revision)
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
+    response = deposit_merge(api, revision)
     assert response.status_code == 409
     error = response.json()["error"]
     assert error["code"] == "merge_conflict"
@@ -191,27 +139,29 @@ def test_t_mrg_1_property_conflict(api, served: Served) -> None:
         served.svn("propset", "-q", "couleur", "rouge", "a.txt", cwd=copy)
 
     served.change("trunk", trunk)
-    revision = _on_branch(served, branch)
-    error = _deposit(api, revision).json()["error"]
-    assert (error["code"], error["details"]["paths"]) == ("merge_conflict", ["a.txt"])
+    revision = on_branch(served, branch)
+    error = deposit_merge(api, revision).json()["error"]
+    assert error["code"] == "merge_conflict"
+    assert error["details"]["paths"] == ["a.txt"]
 
 
 def test_t_mrg_1_tree_conflict(api, served: Served) -> None:
     served.change("trunk", lambda copy: served.svn("rm", "-q", "a.txt", cwd=copy))
-    revision = _on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
-    error = _deposit(api, revision).json()["error"]
-    assert (error["code"], error["details"]["paths"]) == ("merge_conflict", ["a.txt"])
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
+    error = deposit_merge(api, revision).json()["error"]
+    assert error["code"] == "merge_conflict"
+    assert error["details"]["paths"] == ["a.txt"]
 
 
 def test_r_mrg_6_nothing_to_merge(api, served: Served) -> None:
-    response = _deposit(api, served.last(BRANCH))
+    response = deposit_merge(api, served.last(BRANCH))
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "nothing_to_merge"
 
 
 def test_r_mrg_2_branch_moved(api, served: Served) -> None:
-    revision = _on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
-    response = _deposit(api, revision - 1)
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
+    response = deposit_merge(api, revision - 1)
     assert response.status_code == 409
     error = response.json()["error"]
     assert error["code"] == "branch_moved"
@@ -232,47 +182,47 @@ def test_r_mrg_1_branch_of_the_task(api, served: Served) -> None:
 
 
 def test_t_mrg_8_second_merge_shows_only_new_changes(api, served: Served) -> None:
-    _on_branch(served, lambda copy: put(copy, "a.txt", "un\ndeux\n"))
+    on_branch(served, lambda copy: put(copy, "a.txt", "un\ndeux\n"))
 
     def merge(copy: Path) -> None:
         served.svn("merge", "-q", f"{served.local}/{BRANCH}", ".", cwd=copy)
 
     served.change("trunk", merge)
-    revision = _on_branch(served, lambda copy: put(copy, "b.txt", "corrigé\n"))
-    response = _deposit(api, revision)
+    revision = on_branch(served, lambda copy: put(copy, "b.txt", "corrigé\n"))
+    response = deposit_merge(api, revision)
     assert response.status_code == 201, response.text
-    (part,) = _payload(api, response.json()["id"])["merges"]
+    (part,) = payload_of(api, response.json()["id"])["merges"]
     assert [item["path"] for item in part["files"]] == [".", "b.txt"]
 
 
 def test_r_mrg_7_diff_too_large(data, write, state_dir, served: Served) -> None:
-    revision = _on_branch(served, lambda copy: put(copy, "a.txt", "x" * 2048))
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "x" * 2048))
     data["svn"] |= {"binary": SVN, "max_diff_bytes": 1024}
     data["repositories"] = [{"name": "playbooks", "url": served.url, "trunk": "trunk"}]
     with serving(write(data), state_dir, real_svn=True, deposit_wait=30) as api:
-        response = _deposit(api, revision)
+        response = deposit_merge(api, revision)
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "diff_too_large"
 
 
 def test_r_mrg_8_working_copy_reused(api, served: Served) -> None:
-    first = _on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
-    request_id = _deposit(api, first).json()["id"]
+    first = on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
+    request_id = deposit_merge(api, first).json()["id"]
     folder = Path(
         api.side.preparations._sources.workspace.folder(api.side.config.repositories[0])
     )
     (folder / "parasite.txt").write_text("x", encoding="utf-8")
     api.client.post(f"/v1/requests/{request_id}/cancel", params={"agent": "agent-a"})
-    second = _on_branch(served, lambda copy: put(copy, "b.txt", "trois\n"))
-    response = _deposit(api, second)
+    second = on_branch(served, lambda copy: put(copy, "b.txt", "trois\n"))
+    response = deposit_merge(api, second)
     assert response.status_code == 201, response.text
-    (part,) = _payload(api, response.json()["id"])["merges"]
+    (part,) = payload_of(api, response.json()["id"])["merges"]
     assert [item["path"] for item in part["files"]] == [".", "a.txt", "b.txt"]
 
 
 def test_signed_merge_never_sent_to_semaphore(api, served: Served) -> None:
-    revision = _on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
-    request_id = _deposit(api, revision).json()["id"]
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
+    request_id = deposit_merge(api, revision).json()["id"]
     api.approve(request_id)
     state = api.wait_run(request_id)
     assert state["status"] == "failed"

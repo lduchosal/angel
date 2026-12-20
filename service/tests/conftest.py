@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 import tomli_w
+from agent_support import Api, serving
+from svn_support import SVN, Served, serving_svn, standard
 
 from angel_service.clock import stamp
 from angel_service.journal import Journal
@@ -272,3 +274,20 @@ class Fixtures:
 def fx(request: pytest.FixtureRequest) -> Fixtures:
     """Fixtures on demand, to keep test signatures short."""
     return Fixtures(request)
+
+
+@pytest.fixture
+def served(tmp_path: Path) -> Iterator[Served]:
+    """Repository playbooks on svnserve: trunk filled, branch of task 1400."""
+    with serving_svn(tmp_path) as served:
+        standard(served)
+        yield served
+
+
+@pytest.fixture
+def merge_api(data: Data, write, state_dir: Path, served: Served) -> Iterator[Api]:
+    """agent.sock with the real svn, on the repository served."""
+    data["svn"]["binary"] = SVN
+    data["repositories"] = [{"name": "playbooks", "url": served.url, "trunk": "trunk"}]
+    with serving(write(data), state_dir, real_svn=True, deposit_wait=30) as api:
+        yield api

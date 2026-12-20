@@ -187,6 +187,32 @@ RUN_PAYLOAD: dict = {
     "code": {"repo": "playbooks", "revision": 1200},
 }
 
+SEPARATOR = b"=" * 67 + b"\n"
+# The diff of MERGE_PAYLOAD, as svn diff writes it.
+MERGE_DIFF = (
+    b"Index: files/logo.png\n"
+    + SEPARATOR
+    + b"Cannot display: file marked as a binary type.\n"
+    b"svn:mime-type = application/octet-stream\n\n"
+    b"Property changes on: files/logo.png\n" + b"_" * 67 + b"\n"
+    b"Added: svn:mime-type\n## -0,0 +1 ##\n+application/octet-stream\n"
+    b"\\ No newline at end of property\n"
+    b"Index: old.txt\n"
+    + SEPARATOR
+    + b"--- old.txt\t(revision 1200)\n+++ old.txt\t(nonexistent)\n"
+    b"@@ -1 +0,0 @@\n-ancien\n"
+    b"Index: roles/web/vhost.conf\n"
+    + SEPARATOR
+    + b"--- roles/web/vhost.conf\t(revision 1200)\n"
+    b"+++ roles/web/vhost.conf\t(working copy)\n"
+    b"@@ -1 +1 @@\n-ServerName a.example.org\n+ServerName b.example.org\n"
+    b"Index: .\n" + SEPARATOR + b"--- .\t(revision 1200)\n+++ .\t(working copy)\n\n"
+    b"Property changes on: .\n" + b"_" * 67 + b"\n"
+    b"Added: svn:mergeinfo\n## -0,0 +0,1 ##\n"
+    b"   Merged /branches/agent-a/1400:r1201-1204\n"
+)
+MERGE_SIZES = [24, 4096, None]
+
 MERGE_PAYLOAD: dict = {
     "version": 1,
     "kind": "merge",
@@ -199,7 +225,7 @@ MERGE_PAYLOAD: dict = {
             "branch": "branches/agent-a/1400",
             "branch_revision": 1204,
             "trunk_revision": 1200,
-            "diff_sha256": "ab" * 32,
+            "diff_sha256": hashlib.sha256(MERGE_DIFF).hexdigest(),
             "files": [
                 {
                     "path": "roles/web/vhost.conf",

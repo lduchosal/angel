@@ -5,6 +5,8 @@ import datetime
 from collections.abc import Callable
 
 from angel_service.journal import Journal
+from angel_service.merge.build import build_merge
+from angel_service.merge.entry import read_merge
 from angel_service.refusal import Refusal
 from angel_service.run.entry import read_entry
 from angel_service.run.prepare import Sources, build_run
@@ -46,7 +48,7 @@ class Freshness:
         """What changed in the sources since the payload was frozen.
 
         Args:
-            request: a run with its payload.
+            request: a run or a merge with its payload.
 
         Returns:
             ``source_changed`` with the fields that differ, or None.
@@ -59,11 +61,9 @@ class Freshness:
         submission = await context.worker.run(
             read_submission, context.worker.connection, request.id
         )
-        entry = read_entry(as_dict(load_canonical(submission)).get("run"))
+        asked = as_dict(load_canonical(submission))
         try:
-            current = await build_run(
-                entry, request.agent, request.task, context.sources
-            )
+            current = await self._rebuild(request, asked)
         except Refusal as refusal:
             if refusal.code in SOURCE_ERRORS:
                 raise
@@ -75,8 +75,27 @@ class Freshness:
         message = f"sources modifiées depuis le dépôt : {len(fields)} champ(s)"
         return Failure("source_changed", {"fields": fields}, message)
 
+    async def _rebuild(
+        self, request: Request, asked: dict[str, object]
+    ) -> dict[str, object]:
+        """The payload built again from the sources, as when deposited.
+
+        Args:
+            request: a run or a merge.
+            asked: its submission.
+
+        Returns:
+            The payload.
+        """
+        sources, agent, task = self.context.sources, request.agent, request.task
+        if request.kind == "merge":
+            entry = read_merge(asked.get("merge"), sources.config)
+            payload, _diffs = await build_merge(entry, agent, task, sources)
+            return payload
+        return await build_run(read_entry(asked.get("run")), agent, task, sources)
+
     async def refresh(self, request: Request) -> None:
-        """Move a pending run to ``stale`` if its sources changed (R-UI-6).
+        """Move a pending request to ``stale`` if its sources changed (R-UI-6).
 
         A source that cannot be read leaves the request pending: the check
         is made again before the execution.
@@ -84,7 +103,7 @@ class Freshness:
         Args:
             request: the request shown or signed.
         """
-        if request.kind != "run" or request.status != Status.PENDING:
+        if request.status != Status.PENDING:
             return
         try:
             failure = await self.changes(request)

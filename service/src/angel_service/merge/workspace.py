@@ -31,7 +31,8 @@ class Workspace:
         Args:
             names: the repositories.
         """
-        async with contextlib.AsyncExitStack() as stack:
+        stack = contextlib.AsyncExitStack()
+        async with stack:
             for name in sorted(set(names)):
                 await stack.enter_async_context(
                     self._locks.setdefault(name, asyncio.Lock())

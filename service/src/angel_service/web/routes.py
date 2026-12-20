@@ -6,6 +6,7 @@ from starlette.routing import Route
 
 from angel_service.signature.assertion import SignatureInvalidError
 from angel_service.storage.listing import human_list
+from angel_service.storage.runs import read_diffs
 from angel_service.storage.sessions import close_session
 from angel_service.web.context import Human
 from angel_service.web.http import (
@@ -196,7 +197,11 @@ class RequestRoutes:
         if found.status == "pending":
             await self.human.execution.refresh(found)
             found = await self.human.request(found.id)
-        context = detail(found, self.human.clock())
+        diffs = None
+        if found.kind == "merge":
+            worker = self.human.worker
+            diffs = await worker.run(read_diffs, worker.connection, found.id)
+        context = detail(found, self.human.clock(), diffs)
         context["user"] = session.user
         return self.human.pages.render("detail.html", context)
 

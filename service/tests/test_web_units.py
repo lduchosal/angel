@@ -3,19 +3,22 @@
 import asyncio
 import copy
 import datetime
+import hashlib
 
 import pytest
-from service_support import MERGE_PAYLOAD, RUN_PAYLOAD
+from service_support import MERGE_DIFF, MERGE_PAYLOAD, MERGE_SIZES, RUN_PAYLOAD
 from starlette.requests import Request as HttpRequest
 
 from angel_service.human.pending import leave_pending
+from angel_service.merge.diffs import Shown, pack
 from angel_service.state import Status
 from angel_service.storage.database import transaction
 from angel_service.storage.records import NotPendingError
 from angel_service.web.display import Visible
 from angel_service.web.guard import ClientAddress, SecurityHeaders
 from angel_service.web.http import ApiError, Limiter, client_address
-from angel_service.web.views import _json, merge_view, run_view
+from angel_service.web.merge_view import blocks, merge_view
+from angel_service.web.views import _json, run_view
 
 
 def test_leave_pending_refuses_another_state(database, reach, now) -> None:
@@ -90,20 +93,60 @@ def test_r_ui_1_run_view_fields() -> None:
 
 
 def test_r_ui_1_merge_view_fields() -> None:
-    view = merge_view(MERGE_PAYLOAD, Visible())
+    stored = pack([Shown(MERGE_DIFF, MERGE_SIZES)])
+    view = merge_view(MERGE_PAYLOAD, stored, Visible())
     assert view.branches == 1
     assert view.repos == "playbooks"
     assert view.counts == "1 modifié(s), 1 ajouté(s), 1 supprimé(s)"
-    rows, files = view.merges[0]
-    assert [row.label for row in rows] == [
+    assert view.diff_error == ""
+    (repo,) = view.merges
+    assert [label for label, _value in repo.rows] == [
         "Dépôt",
         "Branche",
         "trunk",
         "Empreinte du diff",
     ]
-    assert [(f.path, f.binary, f.properties_changed) for f in files] == [
-        ("roles/web/vhost.conf", False, False),
-        ("files/logo.png", True, True),
-        ("old.txt", False, False),
+    assert [(f.path, f.binary, f.properties_changed, f.size) for f in repo.files] == [
+        ("roles/web/vhost.conf", False, False, 24),
+        ("files/logo.png", True, True, 4096),
+        ("old.txt", False, False, None),
     ]
-    assert merge_view({"merges": []}, Visible()).counts == "aucun fichier"
+    assert "\n".join(block.text for block in repo.blocks) == MERGE_DIFF.decode()[:-1]
+    assert [block.folded for block in repo.blocks] == [False, True]
+    assert merge_view({"merges": []}, b"[]", Visible()).counts == "aucun fichier"
+
+
+def test_r_ui_4_every_mergeinfo_folded_and_nothing_else() -> None:
+    diff = (
+        b"Property changes on: a\n"
+        b"Modified: svn:mergeinfo\n   Merged /b:r2\n"
+        b"Added: svn:executable\n+*\n"
+        b"Deleted: svn:mergeinfo\n   Reverse-merged /b:r3\n"
+        b"Index: b\n+\xff" + "\u202e".encode()
+    )
+    show = Visible()
+    parts = blocks(diff, show)
+    assert [(part.folded, part.lines) for part in parts] == [
+        (False, 1),
+        (True, 2),
+        (False, 2),
+        (True, 2),
+        (False, 2),
+    ]
+    assert parts[-1].text == "Index: b\n+\\xff\u27e8U+202E\u27e9"
+    assert show.alert
+
+
+def test_r_ui_4_attention_points_of_a_merge() -> None:
+    diff = (
+        b"Property changes on: x\nAdded: svn:externals\n+e https://example.org/e\n"
+        b"Property changes on: y\nAdded: svn:special\n+*\nAdded: svn:executable\n+*\n"
+    )
+    payload = copy.deepcopy(MERGE_PAYLOAD)
+    payload["merges"][0]["diff_sha256"] = hashlib.sha256(diff).hexdigest()
+    view = merge_view(payload, pack([Shown(diff, MERGE_SIZES)]), Visible())
+    assert view.attention[2:] == [
+        "Propriété svn:externals : x",
+        "Propriété svn:executable : y",
+        "Propriété svn:special : y",
+    ]

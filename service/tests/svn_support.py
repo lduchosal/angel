@@ -9,6 +9,8 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from angel_service.signature.canonical import load_canonical
+
 # Missing svn is a failure, not a skipped check (doc/quality.md).
 SVN = shutil.which("svn") or "svn"
 BRANCH = "branches/agent-a/1400"
@@ -52,11 +54,12 @@ class Served:
         return done.stdout.decode("utf-8")
 
     def change(self, path: str, edit: Callable[[Path], None], message="m") -> int:
-        """Check out ``path``, edit it, commit; the revision committed."""
+        """Check out ``path``, edit it, add what is new, commit; the revision."""
         self._copies += 1
         copy = self.root / f"copy{self._copies}"
         self.svn("checkout", "-q", f"{self.local}/{path}", str(copy))
         edit(copy)
+        self.svn("add", "-q", "--force", ".", cwd=copy)
         self.svn("commit", "-q", "-m", message, ".", cwd=copy)
         return self.last(path)
 
@@ -126,3 +129,47 @@ def put(copy: Path, path: str, content: bytes | str) -> Path:
         content = content.encode("utf-8")
     target.write_bytes(content)
     return target
+
+
+TRUNK_FILES = {"a.txt": "un\n", "é t.txt": "garder\n", "bin.dat": b"\x00\x01"}
+
+
+def standard(served: Served) -> None:
+    """Fill trunk with TRUNK_FILES, bin.dat binary, then make the branch."""
+
+    def base(copy: Path) -> None:
+        for path, content in TRUNK_FILES.items():
+            put(copy, path, content)
+        served.svn("add", "-q", "--force", ".", cwd=copy)  # to set a property
+        mime = ("svn:mime-type", "application/octet-stream")
+        served.svn("propset", "-q", *mime, "bin.dat", cwd=copy)
+
+    served.change("trunk", base)
+    served.branch()
+
+
+def on_branch(served: Served, edit: Callable[[Path], None]) -> int:
+    """Change the branch of task 1400; the revision committed."""
+    return served.change(BRANCH, edit)
+
+
+def deposit_merge(api, revision: int, message: str = "web: corrige le vhost"):
+    """Ask to merge the branch of task 1400 at ``revision`` into trunk."""
+    merge = {
+        "message": message,
+        "merges": [{"repo": "playbooks", "revision": revision}],
+    }
+    body = {
+        "kind": "merge",
+        "agent": "agent-a",
+        "task": "1400",
+        "reason": "Fusionner la correction",
+        "merge": merge,
+    }
+    return api.client.post("/v1/requests", json=body)
+
+
+def payload_of(api, request_id: str) -> dict:
+    """The payload frozen for a request."""
+    request = api.db(api.side.store.get, request_id)
+    return load_canonical(request.payload)

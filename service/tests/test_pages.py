@@ -8,7 +8,9 @@ import html
 import pytest
 from agent_support import approve_in_sql
 from service_support import (
+    MERGE_DIFF,
     MERGE_PAYLOAD,
+    MERGE_SIZES,
     RUN_PAYLOAD,
     Authenticator,
     Recorder,
@@ -69,10 +71,7 @@ def deposit(store, now):
         request = store.create(new, now).request
         diffs = None
         if kind == "merge":
-            shown = [
-                Shown(b"", [None] * len(part["files"])) for part in payload["merges"]
-            ]
-            diffs = pack(shown)
+            diffs = pack([Shown(MERGE_DIFF, MERGE_SIZES)])
         return store.set_pending(request.id, payload, now, diffs)
 
     return make
@@ -149,12 +148,26 @@ def test_r_ui_1_merge_detail(client, deposit) -> None:
         "Fusionner <strong>1 branche</strong> dans <strong>playbooks</strong>" in page
     )
     assert "1 modifié(s), 1 ajouté(s), 1 supprimé(s)" in page
-    assert "Binaire : files/logo.png (SHA-256 " + "ef" * 32 + ")" in page
+    assert "Binaire : files/logo.png, 4096 octets, SHA-256 " + "ef" * 32 in page
     assert "Suppression : old.txt" in page
-    assert "Propriétés modifiées : files/logo.png" in page
     assert "branches/agent-a/1400 r1204" in page
     assert "web: corrige le modèle de vhost" in page
-    assert "Le diff complet n'est pas encore affiché" in page
+    assert "+ServerName b.example.org" in page
+    assert "<summary>svn:mergeinfo, 3 lignes repliées</summary>" in page
+    assert "Merged /branches/agent-a/1400:r1201-1204" in page
+    assert 'id="sign"' in page
+
+
+def test_r_ui_4_diff_not_that_of_the_payload(client, store, now) -> None:
+    new = NewRequest("merge", "agent-a", "1", "motif", {"n": 1})
+    request = store.create(new, now).request
+    diffs = pack([Shown(MERGE_DIFF + b"+cache\n", MERGE_SIZES)])
+    store.set_pending(request.id, MERGE_PAYLOAD, now, diffs)
+    page = _page(client, request)
+    assert "empreinte différente de celle du payload" in page
+    assert 'id="sign"' not in page
+    assert 'id="reject"' in page
+    assert "+cache" not in page
 
 
 def test_t_ui_1_data_shown_as_text(client, deposit) -> None:
