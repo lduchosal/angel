@@ -61,10 +61,8 @@ jobs:
             set -e
             PY=$(python3 -c 'import sys; print(f"py{sys.version_info[0]}{sys.version_info[1]}")')
             python3 -c 'import sys; assert sys.version_info >= (3, 12), sys.version'
-            pkg install -y "$PY-click" "$PY-setuptools" "$PY-pytest" "$PY-pytest-cov" "$PY-tomli-w"
-            python3 -m venv --system-site-packages .venv
-            .venv/bin/pip install --no-deps --no-build-isolation -e ./service -e ./mcp -e ./cli
-            .venv/bin/pytest -q --cov
+            pkg install -y "$PY-click" "$PY-pytest" "$PY-pytest-cov" "$PY-tomli-w"
+            PYTHONPATH=service/src:mcp/src:cli/src python3 -m pytest -q --cov
 
   # Tests du CLI sous macOS, Python 3.12 (R-QUA-4).
   macos-cli:
