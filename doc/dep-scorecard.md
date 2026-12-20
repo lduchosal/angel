@@ -2,26 +2,14 @@
 
 <!-- Généré par scripts/dep_scorecard.py depuis doc/dep-scorecard.csv — ne pas éditer. -->
 
-Snapshot **2026-12-20T14:56Z** — 15 paquets de la fermeture d'exécution d'angel, score médian **6.2**, 1 sous 5, 2 sans scorecard, 10 avec attestation PyPI.
+Snapshot **2026-12-20T16:52Z** — 17 paquets de la fermeture d'exécution d'angel, score médian **6.2**, 2 sous 5, 3 sans scorecard, 11 avec attestation PyPI.
 
 ## Divergences
 
-Snapshot 2026-12-20T14:56Z vs 2026-12-20T13:28Z :
+Snapshot 2026-12-20T16:52Z vs 2026-12-20T14:56Z :
 
-- ⚠ new runtime dependency anyio==4.16.0 — score 5.4 (github.com/agronholm/anyio, attested: yes)
-- ⚠ new runtime dependency cbor2==6.3.0 — score 6.1 (github.com/agronholm/cbor2, attested: yes)
-- ⚠ new runtime dependency cffi==2.1.1 — score 5.0 (github.com/python-cffi/cffi, attested: no)
-- ⚠ new runtime dependency cryptography==51.0.1 — score 8.5 (github.com/pyca/cryptography, attested: yes)
-- ⚠ new runtime dependency idna==3.22 — score 8.7 (github.com/kjd/idna, attested: yes)
-- ⚠ new runtime dependency jinja2==3.1.6 — score 5.9 (github.com/pallets/jinja, attested: yes)
-- ⚠ new runtime dependency markupsafe==3.0.4 — score 7.3 (github.com/pallets/markupsafe, attested: yes)
-- ⚠ new runtime dependency pyasn1==0.6.5 — score 5.9 (github.com/pyasn1/pyasn1, attested: no)
-- ⚠ new runtime dependency pyasn1-modules==0.4.2 — score no scorecard (github.com/pyasn1/pyasn1-modules, attested: no)
-- ⚠ new runtime dependency pycparser==3.12 — score 6.2 (github.com/eliben/pycparser, attested: no)
-- ⚠ new runtime dependency pyopenssl==26.5.1 — score 6.7 (github.com/pyca/pyopenssl, attested: yes)
-- ⚠ new runtime dependency starlette==1.11.2 — score no scorecard (github.com/kludex/starlette, attested: yes)
-- ⚠ new runtime dependency typing-extensions==4.16.0 — score 8.7 (github.com/python/typing_extensions, attested: yes)
-- ⚠ new runtime dependency webauthn==3.1.0 — score 3.3 (github.com/duo-labs/py_webauthn, attested: no)
+- ⚠ new runtime dependency h11==0.16.0 — score 4.4 (github.com/python-hyper/h11, attested: no)
+- ⚠ new runtime dependency uvicorn==0.58.0 — score no scorecard (github.com/kludex/uvicorn, attested: yes)
 
 ## État
 
@@ -29,7 +17,9 @@ Snapshot 2026-12-20T14:56Z vs 2026-12-20T13:28Z :
 |---|---|---|---|---|---|---|---|---|---|
 | pyasn1-modules | 0.4.2 | — |  |  |  |  | no |  | github.com/pyasn1/pyasn1-modules |
 | starlette | 1.11.2 | — |  |  |  |  | yes |  | github.com/kludex/starlette |
+| uvicorn | 0.58.0 | — |  |  |  |  | yes |  | github.com/kludex/uvicorn |
 | webauthn | 3.1.0 | 3.3 | 4 | 0 | 10 | -1 | no | 2026-11-30 | github.com/duo-labs/py_webauthn |
+| h11 | 0.16.0 | 4.4 | 0 | 5 | 10 | -1 | no | 2026-11-30 | github.com/python-hyper/h11 |
 | cffi | 2.1.1 | 5.0 | 10 | 8 | 10 | -1 | no | 2026-11-23 | github.com/python-cffi/cffi |
 | anyio | 4.16.0 | 5.4 | 10 | 6 | 10 | -1 | yes | 2026-11-30 | github.com/agronholm/anyio |
 | jinja2 | 3.1.6 | 5.9 | 5 | 0 | 10 | 10 | yes | 2026-11-30 | github.com/pallets/jinja |
@@ -49,3 +39,4 @@ Aucun scorecard (ni OpenSSF ni deps.dev) : rien ne mesure ces projets, à survei
 
 - pyasn1-modules 0.4.2 — github.com/pyasn1/pyasn1-modules, sans attestation PyPI
 - starlette 1.11.2 — github.com/kludex/starlette, attestation PyPI
+- uvicorn 0.58.0 — github.com/kludex/uvicorn, attestation PyPI
