@@ -1,0 +1,90 @@
+"""Rules of the repository itself: CI, exceptions, connections (§13, §14)."""
+
+import ast
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+PYTHON = ("service", "mcp", "cli", "scripts")
+EXCEPTION = re.compile(r"#\s*(noqa\b|type:\s*ignore\b)(?P<rest>.*)$")
+SOURCE = ROOT / "service" / "src" / "angel_service"
+# Modules that may reach the network or start a program, and why (R-OPS-4).
+NETWORK = {
+    "httpx": {"sources/semaphore.py"},
+    "socket": {"server.py", "service.py"},
+    "subprocess": set(),
+    "urllib.request": set(),
+    "http.client": set(),
+}
+
+
+def _python_files() -> list[Path]:
+    return [
+        path
+        for folder in PYTHON
+        for path in (ROOT / folder).rglob("*.py")
+        if not {".venv", "node_modules"} & set(path.parts)
+    ]
+
+
+def test_r_qua_3_every_exception_says_why() -> None:
+    silent = []
+    for path in _python_files():
+        for number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
+            found = EXCEPTION.search(line)
+            if found is None:
+                continue
+            reason = re.sub(r"^(:\s*[A-Z0-9, ]+|\[[\w, -]+\])", "", found["rest"])
+            if len(re.findall(r"\w", reason)) < 3:
+                silent.append(f"{path.relative_to(ROOT)}:{number}")
+    assert silent == []
+
+
+def test_r_qua_4_checks_on_linux_and_freebsd() -> None:
+    (workflow,) = [path.read_text("utf-8") for path in WORKFLOWS]
+    assert 'python-version: ["3.12", "3.13"]' in workflow
+    assert "freebsd" in workflow
+    assert "./scripts/publish.sh --quality" in workflow
+    assert re.search(r"^  pull_request:", workflow, re.MULTILINE)
+
+
+def test_r_qua_5_actions_pinned_and_read_only() -> None:
+    for path in WORKFLOWS:
+        workflow = path.read_text("utf-8")
+        for action in re.findall(r"uses:\s*(\S+)", workflow):
+            assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action), action
+        assert re.search(r"^permissions:\n  contents: read$", workflow, re.MULTILINE)
+        code = re.sub(r"#.*$", "", workflow, flags=re.MULTILINE)
+        assert "pull_request_target" not in code
+
+
+def _imports(path: Path) -> set[str]:
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+        if isinstance(node, ast.Import):
+            names |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+    return names
+
+
+def test_r_ops_4_only_svn_and_semaphore() -> None:
+    """No update, no telemetry: only Semaphore over HTTP, svn as a program."""
+    found: dict[str, set[str]] = {name: set() for name in NETWORK}
+    programs = set()
+    for path in SOURCE.rglob("*.py"):
+        where = path.relative_to(SOURCE).as_posix()
+        for name in _imports(path) & NETWORK.keys():
+            found[name].add(where)
+        if "create_subprocess_exec" in path.read_text("utf-8"):
+            programs.add(where)
+    assert found == NETWORK
+    assert programs == {"sources/svn.py"}
+
+
+def test_r_qua_1_first_failure_stops_everything() -> None:
+    script = (ROOT / "scripts" / "publish.sh").read_text("utf-8")
+    start = script.index("run() {")
+    body = script[start : script.index("\n}\n", start)]
+    assert re.search(r"else\n(.*\n)*?\s+exit 1\n\s+fi$", body)

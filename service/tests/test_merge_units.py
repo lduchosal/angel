@@ -62,6 +62,7 @@ def _merge(**changes: object) -> dict[str, object]:
     ],
 )
 def test_7_1_entry_refused(config_file, value, code) -> None:
+    """R-ARC-1: the service checks what it receives, as from an agent."""
     with pytest.raises(Refusal) as refused:
         read_merge(value, load_config(config_file))
     assert refused.value.code == code
@@ -230,7 +231,7 @@ def test_merge_failed_without_conflict(tmp_path: Path) -> None:
         "merge": Answer(1, b"", frozenset({"E195016"})),
         "status": Answer(0, status, frozenset()),
     }
-    workspace = Workspace(_Svn(tmp_path, answers))  # type: ignore[arg-type]
+    workspace = Workspace(_Svn(tmp_path, answers))  # type: ignore[arg-type] -- svn simulé
     with pytest.raises(SvnError, match="svn merge a échoué") as failed:
         asyncio.run(_merged(workspace, tmp_path, "svn://h/r/b@2", "playbooks"))
     assert failed.value.codes == {"E195016"}
@@ -238,7 +239,7 @@ def test_merge_failed_without_conflict(tmp_path: Path) -> None:
 
 def test_branch_revision_other_error(tmp_path: Path) -> None:
     error = SvnError("svn info a échoué", frozenset({"E170013"}))
-    workspace = Workspace(_Svn(tmp_path, {}, error))  # type: ignore[arg-type]
+    workspace = Workspace(_Svn(tmp_path, {}, error))  # type: ignore[arg-type] -- svn simulé
     with pytest.raises(SvnError) as failed:
         asyncio.run(_branch_revision(workspace, "svn://h/r/b", 2))
     assert failed.value is error

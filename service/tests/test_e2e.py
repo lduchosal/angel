@@ -1,8 +1,8 @@
-"""T-E2E-1 for a run: an agent deposits through angel-mcp, a human signs on human.sock,
-the run ends done.
+"""T-E2E-1 for a run and a merge: an agent deposits through angel-mcp, a human signs on
+human.sock, the request ends done.
 
-The service is wired as in production (agent_side, both apps on their Unix sockets);
-only Semaphore and svn are fakes.
+The service is wired as in production (agent_side, both apps on their Unix sockets).
+Semaphore is a fake; svn is a fake for the run, the real one on svnserve for the merge.
 """
 
 import asyncio
@@ -26,6 +26,7 @@ from agent_support import GatedSvn
 from fake_semaphore import FakeSemaphore
 from mcp_support import TOKENS, running, synchronous
 from service_support import Authenticator, credential_json, with_keys
+from svn_support import SVN, Served, on_branch, put
 
 from angel_service.agent.app import build_agent_app
 from angel_service.config import load_config
@@ -34,6 +35,7 @@ from angel_service.run.prepare import Sources
 from angel_service.service import agent_side
 from angel_service.signature.assertion import b64url_decode
 from angel_service.sources.semaphore import Semaphore
+from angel_service.sources.svn import Svn
 from angel_service.storage.database import open_database
 from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
@@ -52,7 +54,9 @@ def run_dir() -> Iterator[Path]:
 
 
 @contextlib.contextmanager
-def service(config_file: Path, state_dir: Path) -> Iterator[FakeSemaphore]:
+def service(
+    config_file: Path, state_dir: Path, *, real_svn: bool = False
+) -> Iterator[FakeSemaphore]:
     """Angel-service, both sockets served from one loop, as run_service does."""
     config = load_config(config_file)
     connection = open_database(state_dir)
@@ -60,7 +64,8 @@ def service(config_file: Path, state_dir: Path) -> Iterator[FakeSemaphore]:
     journal = Journal(io.StringIO())
     fake = FakeSemaphore()
     semaphore = Semaphore(config.semaphore, transport=fake.transport())
-    sources = Sources(config, semaphore, GatedSvn())  # type: ignore[arg-type]
+    svn = Svn(config.svn, state_dir / "svn") if real_svn else GatedSvn()
+    sources = Sources(config, semaphore, svn)  # type: ignore[arg-type] -- svn simulé
     side = agent_side(config, worker, journal, sources)
     apps = [
         (build_agent_app(side), config.server.agent_socket),
@@ -156,6 +161,18 @@ def mcp_config(path: Path, agent_socket: Path) -> Path:
     return path
 
 
+async def finished(agent, state: dict) -> dict:
+    """The state of a request once it has ended, read as an agent does."""
+    deadline = time.monotonic() + 60
+    while state["status"] not in DONE:
+        assert time.monotonic() < deadline
+        read = await agent.call_tool(
+            "angel_status", {"request_id": state["id"], "wait_seconds": 5}
+        )
+        state = read.structured_content
+    return state
+
+
 @synchronous
 async def test_t_e2e_1_run(data, write, run_dir, state_dir, tmp_path) -> None:
     data["server"]["agent_socket"] = str(run_dir / "agent.sock")
@@ -193,13 +210,7 @@ async def test_t_e2e_1_run(data, write, run_dir, state_dir, tmp_path) -> None:
                     login_and_sign, browser, state["id"]
                 ) == {"status": "approved"}
 
-            deadline = time.monotonic() + 30
-            while state["status"] not in DONE:
-                assert time.monotonic() < deadline
-                read = await agent.call_tool(
-                    "angel_status", {"request_id": state["id"], "wait_seconds": 5}
-                )
-                state = read.structured_content
+            state = await finished(agent, state)
             assert state["status"] == "done", state
             assert state["approved_by"] == "alice"
             assert state["result"]["semaphore_status"] == "success"
@@ -208,3 +219,46 @@ async def test_t_e2e_1_run(data, write, run_dir, state_dir, tmp_path) -> None:
             assert "ok: [web1.example.org]" in log.structured_content["text"]
     (posted,) = fake.posted
     assert posted["template_id"] == 42
+
+
+@synchronous
+async def test_t_e2e_1_merge(data, write, run_dir, state_dir, served: Served) -> None:
+    data["server"]["agent_socket"] = str(run_dir / "agent.sock")
+    data["server"]["human_socket"] = str(run_dir / "human.sock")
+    data["svn"]["binary"] = SVN
+    data["repositories"] = [{"name": "playbooks", "url": served.url, "trunk": "trunk"}]
+    config_file = write(with_keys(data, {"alice": [ALICE]}))
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "un\ndeux\n"))
+    mcp_file = mcp_config(run_dir / "mcp.toml", run_dir / "agent.sock")
+    with (
+        service(config_file, state_dir, real_svn=True) as fake,
+        running(mcp_file, 55, fake_service=False) as mcp,
+    ):
+        async with mcp.client("agent-a") as agent:
+            deposited = await agent.call_tool(
+                "svn_merge",
+                {
+                    "task": "1400",
+                    "reason": "Fusionner la correction du vhost",
+                    "message": "web: corrige le modèle de vhost",
+                    "merges": [{"repo": "playbooks", "revision": revision}],
+                },
+            )
+            state = deposited.structured_content
+            assert not deposited.is_error, state
+            assert state["status"] == "pending"
+            with human(run_dir / "human.sock") as browser:
+                assert await asyncio.to_thread(
+                    login_and_sign, browser, state["id"]
+                ) == {"status": "approved"}
+            state = await finished(agent, state)
+            assert state["status"] == "done", state
+            (commit,) = state["result"]["commits"]
+            assert commit["status"] == "committed"
+            log = await agent.call_tool("angel_output", {"request_id": state["id"]})
+            assert log.is_error
+            assert log.structured_content["error"]["code"] == "no_output"
+    assert fake.calls == []
+    message = served.svn("log", "-r", str(commit["revision"]), f"{served.local}/trunk")
+    assert f"Angel-Request: {state['id']}" in message
+    assert served.svn("cat", f"{served.local}/trunk/a.txt") == "un\ndeux\n"

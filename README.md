@@ -72,6 +72,8 @@ Production target: FreeBSD 15. CI also runs on Linux, and on macOS for the CLI.
 
 The specifications are in French:
 
+- [Installation, configuration and key enrollment](doc/installation.md)
+- [Requirements and their tests](doc/traceability.md)
 - [Service](doc/specification-service.md) (start here)
 - [MCP server](doc/specification-mcp.md)
 - [code-server extension](doc/specification-extension.md)

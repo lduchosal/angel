@@ -204,6 +204,7 @@ def test_t_req_3_stop_refuses_with_interrupted(config_file, state_dir) -> None:
 
 
 def test_t_api_2_other_agent_sees_nothing(api: Api) -> None:
+    """R-API-1: the request of another agent answers 404, as one that does not exist."""
     request_id = api.deposit().json()["id"]
     response = api.state(request_id, agent="agent-b")
     assert (response.status_code, response.json()["error"]["code"]) == (

@@ -47,6 +47,7 @@ def test_t_mrg_2_trunk_changed(merge_api, served: Served) -> None:
 
 
 def test_t_mrg_4_binary_replaced(merge_api, served: Served) -> None:
+    """R-MRG-10: two binaries, the same diff, two digests."""
     first = on_branch(served, lambda copy: put(copy, "bin.dat", b"\x00\x02"))
     signed = deposit_merge(merge_api, first).json()["id"]
     second = on_branch(served, lambda copy: put(copy, "bin.dat", b"\x00\x03"))

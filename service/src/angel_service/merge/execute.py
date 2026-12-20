@@ -165,20 +165,20 @@ async def _commit_one(
     """
     svn = runs.context.sources.svn
     after = int(str(item.part["trunk_revision"]))
-    seconds = runs.timing.search
     try:
         answer = await commit(svn, item.folder, message, request.id)
     except SvnError:  # no answer: it may have committed
         answer = None
-    if answer is not None and answer.returncode != 0:
-        if answer.codes & TRUNK_MOVED:
-            text = f"{repository.name} : trunk a changé depuis la vérification"
-            return FAILED, None, Failure("trunk_moved", {"repo": repository.name}, text)
-        seconds = 0.0  # svn said it failed: look once, in case it did not
+    refused = answer is not None and answer.returncode != 0
+    if answer is not None and refused and answer.codes & TRUNK_MOVED:
+        text = f"{repository.name} : trunk a changé depuis la vérification"
+        return FAILED, None, Failure("trunk_moved", {"repo": repository.name}, text)
+    # svn said it failed: look once, in case it did not.
+    seconds = 0.0 if refused else runs.timing.search
     revision = await search_commit(svn, repository, after, request.id, seconds)
     if revision is not None:
         return COMMITTED, revision, None
-    if seconds == 0.0:
+    if refused:
         text = f"{repository.name} : commit refusé par svn"
         return FAILED, None, Failure("svn_error", {"repo": repository.name}, text)
     return UNKNOWN, None, UNCONFIRMED

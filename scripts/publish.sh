@@ -41,7 +41,7 @@ BIN="$VENV/bin"
 PY_SRC="service/src mcp/src cli/src"
 PY_ALL="service mcp cli scripts"
 LOGS=logs/publish
-STEPS=17
+STEPS=18
 STEP=0
 rm -rf "$LOGS"
 mkdir -p "$LOGS"
@@ -166,6 +166,9 @@ if ls e2e/test_*.py > /dev/null 2>&1; then
 else
     warn "non lancé : aucun test de bout en bout avant le lot 3"
 fi
+
+step "Exigences et tests (doc/traceability.md, §16)"
+run "$BIN/python scripts/traceability.py --check" "traceability.py --check"
 
 step "Métriques : seuils et cliquet"
 run "$BIN/python scripts/quality_metrics.py --gate" "quality_metrics.py --gate"

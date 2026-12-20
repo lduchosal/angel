@@ -1,4 +1,9 @@
-"""A merge cut short by a stop: never committed twice (R-REC-1, 3, 4, 5)."""
+"""A merge cut short by a stop: never committed twice (R-REC-1, 3, 4, 5).
+
+T-REC-1 for merges: a SIGKILL leaves the database as its last transaction wrote it.
+Killed after the signature, the merge is executed from step 1 of §7.4; killed once
+running, each commit begun is searched, none is made again.
+"""
 
 import asyncio
 import dataclasses
@@ -156,3 +161,23 @@ def test_r_rec_3_commits_already_found_are_kept(merge_api, served: Served) -> No
     state = _recovered(merge_api, request_id)
     assert state["status"] == "unknown"
     assert state["result"]["commits"][0] == done
+
+
+def test_t_rec_1_merge_killed_after_signature(merge_api, served: Served) -> None:
+    revision = on_branch(served, lambda copy: put(copy, "a.txt", "deux\n"))
+    request_id = deposit_merge(merge_api, revision).json()["id"]
+    merge_api.db(approve_in_sql, merge_api.side.worker.connection, request_id)
+    assert merge_api.client.portal.call(recover, merge_api.side.runs) == 1
+    assert merge_api.wait_run(request_id)["status"] == "done"
+    log = served.svn("log", f"{served.local}/trunk")
+    assert log.count(f"Angel-Request: {request_id}") == 1
+
+
+def test_t_rec_1_merge_killed_after_its_last_commit(merge_api, served) -> None:
+    trunk = served.last("trunk")
+    done = [{"repo": "playbooks", "status": "committed", "revision": trunk}]
+    request_id = _running(merge_api, "playbooks", trunk, done)
+    state = _recovered(merge_api, request_id)
+    assert state["status"] == "done"
+    assert state["result"]["commits"] == done
+    assert served.last("trunk") == trunk

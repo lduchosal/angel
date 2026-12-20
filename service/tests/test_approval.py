@@ -74,6 +74,7 @@ def test_r_sig_4_options(approvals, reach, session, now) -> None:
 
 
 def test_r_sig_5_approved(fx) -> None:
+    """R-SIG-7: the proof is kept, to be checked again later."""
     approvals, reach, session, now, store, database, journal_stream = (
         fx.approvals,
         fx.reach,
@@ -236,7 +237,10 @@ def test_t_sig_8_request_expired_between(fx) -> None:
 
 
 def test_t_sig_9_two_simultaneous_approvals(fx) -> None:
-    """Two sessions, two valid challenges: the database lets one through."""
+    """R-SIG-6: one transaction: only one of two approvals goes through.
+
+    Two sessions, two valid challenges: the database lets one through.
+    """
     state_dir, config, approvals, reach, session, now, store, journal_stream = (
         fx.state_dir,
         fx.config,

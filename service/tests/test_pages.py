@@ -94,6 +94,7 @@ def test_r_ui_8_pages_need_a_session(data, write, database, journal_stream) -> N
 
 
 def test_r_ui_1_run_detail(client, deposit, checked) -> None:
+    """R-UI-5: Signer is inactive in the page as sent."""
     request = deposit(RUN_PAYLOAD)
     page = _page(client, request)
     assert [r.id for r in checked] == [request.id]
@@ -171,6 +172,7 @@ def test_r_ui_4_diff_not_that_of_the_payload(client, store, now) -> None:
 
 
 def test_t_ui_1_data_shown_as_text(client, deposit) -> None:
+    """R-UI-2: every data shown as text."""
     payload = copy.deepcopy(RUN_PAYLOAD)
     payload["template"]["name"] = SCRIPT
     payload["extra_vars"] = {"html": SCRIPT}
@@ -328,7 +330,7 @@ def test_r_ui_6_freshness_only_for_pending(
     assert checked == []
 
 
-def test_r_run_10_result_shown(client, deposit, store, database, now) -> None:
+def test_r_run_10_r_sta_4_result_shown(client, deposit, store, database, now) -> None:
     request = deposit(RUN_PAYLOAD)
     approve_in_sql(database, request.id)
     store.transition(request.id, Status.APPROVED, Status.RUNNING, now)
@@ -344,3 +346,20 @@ def test_r_run_10_result_shown(client, deposit, store, database, now) -> None:
     page = client.get(f"/requests/{request.id}").text
     assert "suivi plus long que max_follow_seconds" in page
     assert f"le message est « angel {request.id} »" in page
+
+
+def test_r_sta_4_unknown_merge_says_how_to_check(
+    client, deposit, store, database, now
+) -> None:
+    request = deposit(MERGE_PAYLOAD, kind="merge")
+    approve_in_sql(database, request.id)
+    store.transition(request.id, Status.APPROVED, Status.RUNNING, now)
+    commits = [{"repo": "playbooks", "status": "unknown", "revision": None}]
+    write_result(database, request.id, {"commits": commits}, now)
+    failure = Failure(
+        "commit_unconfirmed", {"repo": "playbooks"}, "commit non confirmé"
+    )
+    store.transition(request.id, Status.RUNNING, Status.UNKNOWN, now, failure)
+    page = client.get(f"/requests/{request.id}").text
+    assert "<li>playbooks : unknown</li>" in page
+    assert f"la ligne « Angel-Request: {request.id} »" in page

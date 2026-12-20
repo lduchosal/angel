@@ -63,6 +63,7 @@ def test_r_run_1_unknown_field(field: str) -> None:
     ],
 )
 def test_r_run_1_malformed(entry: object) -> None:
+    """R-ARC-1: the service checks what it receives, as from an agent."""
     assert _refused(entry).code == "invalid_request"
 
 

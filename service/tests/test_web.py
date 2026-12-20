@@ -415,3 +415,12 @@ def test_r_enr_2_unknown_name_not_revealed(
     assert first.json().keys() == known.keys()
     assert first.json()["user"]["id"] == again["user"]["id"]
     assert len(first.json()["user"]["id"]) == len(known["user"]["id"])
+
+
+def test_r_enr_3_backup_flag_shown() -> None:
+    """The enrollment page says whether the key is synchronised (flag BE)."""
+    script = (STATIC / "angel.js").read_text(encoding="utf-8")
+    page = (STATIC.parent / "templates" / "enroll.html").read_text(encoding="utf-8")
+    assert "backup: (flags & 0x08) !== 0" in script
+    assert 'document.getElementById("backup").textContent = block.backup' in script
+    assert '<p id="backup"></p>' in page

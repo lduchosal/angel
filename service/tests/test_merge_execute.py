@@ -36,6 +36,7 @@ def _log(served: Served, revision: int) -> str:
 
 
 def test_t_mrg_ok_committed_with_its_lines(merge_api, served: Served) -> None:
+    """R-MRG-13, R-LOG-3: the branch is kept; no diff in the journal."""
     request_id = _signed(merge_api, served)
     state = merge_api.wait_run(request_id)
     assert state["status"] == "done", state
@@ -56,7 +57,9 @@ def test_t_mrg_ok_committed_with_its_lines(merge_api, served: Served) -> None:
     content = served.svn("cat", f"{served.local}/trunk/a.txt")
     assert content == "un\ndeux\n"
     served.svn("info", f"{served.local}/{BRANCH}")  # R-MRG-13: branch kept
-    assert '"repo": "playbooks"' in merge_api.journal.getvalue()
+    journal = merge_api.journal.getvalue()
+    assert '"repo": "playbooks"' in journal
+    assert "deux" not in journal
 
 
 def _trunk_moves_first(served: Served):
@@ -75,6 +78,7 @@ def _trunk_moves_first(served: Served):
 def test_t_mrg_3_trunk_moved_before_the_commit(
     merge_api, served: Served, monkeypatch
 ) -> None:
+    """R-MRG-11: trunk_moved, no update nor retry."""
     monkeypatch.setattr(execute, "commit", _trunk_moves_first(served))
     request_id = _signed(merge_api, served)
     state = merge_api.wait_run(request_id)

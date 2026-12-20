@@ -88,6 +88,7 @@ def test_t_sig_4_origin(key: Authenticator, client, reason) -> None:
 
 
 def test_t_sig_4_cross_origin_absent_accepted(key: Authenticator) -> None:
+    """R-SIG-8: crossOrigin checked by our code."""
     assertion = key.sign(CHALLENGE, client={"crossOrigin": None})
     assert b"crossOrigin" not in assertion.client_data_json
     assert verify_assertion(assertion, EXPECTED, key.public_key(), 0) == 1
@@ -136,6 +137,7 @@ def test_r_sig_5_10_other_key(key: Authenticator) -> None:
     ids=["es384", "es256-on-p384", "rs256", "ed448", "es256-as-okp"],
 )
 def test_r_sig_5_9_algorithm(key: Authenticator, cose) -> None:
+    """R-SIG-8: the algorithm checked by our code."""
     assertion, public_key = key.sign(CHALLENGE), cbor2.dumps(cose)
     with pytest.raises(SignatureInvalidError, match="algorithme"):
         verify_assertion(assertion, EXPECTED, public_key, 0)

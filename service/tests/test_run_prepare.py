@@ -74,6 +74,7 @@ def _refused(prepare, entry=None) -> Refusal:
 
 
 def test_t_sig_10_annex_a_payload_rebuilt(prepare, fake) -> None:
+    """R-REQ-1: the payload is built from the sources."""
     text = SPECIFICATION.read_text(encoding="utf-8")
     annex = text[text.index("## Annexe A") : text.index("## Annexe B")]
     expected = re.findall(r"```text\n(.*?)\n```", annex, re.DOTALL)[0].encode()
@@ -120,6 +121,7 @@ def test_r_run_14_secrets_sorted(fake) -> None:
     ],
 )
 def test_t_run_4_override_not_allowed(prepare, fake, field, setting, value) -> None:
+    """R-RUN-4: what the template does not allow is refused."""
     fake.templates[42]["task_params"][setting] = False
     refusal = _refused(prepare, {"template": "deploy-web", field: value})
     assert (refusal.code, refusal.details) == ("override_not_allowed", {"field": field})
@@ -173,16 +175,19 @@ def test_r_run_12_unknown_task_params_kept(prepare, fake) -> None:
 
 
 def test_t_run_10_other_app(prepare, fake) -> None:
+    """R-RUN-13: only ansible templates."""
     fake.templates[42]["app"] = "terraform"
     assert _refused(prepare).code == "template_unsupported"
 
 
 def test_t_run_12_template_of_another_repository(prepare, fake) -> None:
+    """R-RUN-15: the template uses code_repository_id."""
     fake.templates[42]["repository_id"] = 8
     assert _refused(prepare).code == "template_unsupported"
 
 
 def test_t_run_12_inventory_of_another_repository(prepare, fake) -> None:
+    """R-RUN-15: the inventory has no other repository."""
     fake.inventories[3]["repository_id"] = 8
     refusal = _refused(prepare)
     assert (refusal.code, refusal.message) == (
@@ -235,6 +240,7 @@ def test_environments_kept_in_order(prepare, fake) -> None:
     ],
 )
 def test_semaphore_error(prepare, fake, damage) -> None:
+    """R-API-5: no host nor secret in the message of the error."""
     damage(fake)
     refusal = _refused(prepare)
     assert refusal.code == "semaphore_error"

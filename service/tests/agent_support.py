@@ -145,7 +145,7 @@ def serving(
     fake, svn, clock = FakeSemaphore(), GatedSvn(), Clock()
     semaphore = Semaphore(config.semaphore, transport=fake.transport())
     used = Svn(config.svn, state_dir / "svn") if real_svn else svn
-    sources = Sources(config, semaphore, used)  # type: ignore[arg-type]
+    sources = Sources(config, semaphore, used)  # type: ignore[arg-type] -- svn simulé
     store = request_store(connection, Journal(journal), config.approval)
     timeout = options.pop("timeout", None)
     preparations = Preparations(worker, store, sources, clock, timeout)

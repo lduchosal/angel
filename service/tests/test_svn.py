@@ -126,6 +126,7 @@ def test_svn_unreadable_revision(tmp_path: Path) -> None:
 
 
 def test_svn_environment_and_arguments(tmp_path: Path, monkeypatch) -> None:
+    """R-MRG-3: non-interactive, own configuration folder, minimal UTF-8 environment."""
     monkeypatch.setenv("SVN_EDITOR", "vi")
     monkeypatch.delenv("HOME", raising=False)
     seen = tmp_path / "seen"

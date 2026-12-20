@@ -1,0 +1,157 @@
+"""Each requirement R- of the service and MCP specifications, and its tests (§16).
+
+A test names the requirements it checks in its name (``test_r_mrg_9_...``,
+``test_r_sig_5_9_...`` for two) or in its docstring (``R-MRG-9``). The module
+docstring of a test file names those that all its tests check together.
+
+Usage: .venv/bin/python scripts/traceability.py [--check]
+    Fails when a requirement has no test.
+    --check fails too when doc/traceability.md is not what this script writes.
+"""
+
+import argparse
+import ast
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SPECIFICATIONS = ("doc/specification-service.md", "doc/specification-mcp.md")
+TESTS = ("service/tests", "mcp/tests")
+TABLE = ROOT / "doc" / "traceability.md"
+DEFINED = re.compile(r"\*\*(R-[A-Z]+-\d+)\b", re.ASCII)
+NAMED = re.compile(r"R-[A-Z]+-\d+", re.ASCII)
+IN_NAME = re.compile(r"(?:^|_)r_([a-z]+)((?:_\d+)+)", re.ASCII)
+SHOWN = 4
+# Requirements that no test can check, and how they are checked instead.
+OTHERWISE = {
+    "R-CFG-6": "droits svn de l'installation : doc/installation.md",
+    "R-QUA-2": "règle de travail : doc/quality.md, revue du mainteneur",
+    "R-QUA-6": "release : pas encore de publication (scripts/publish.sh)",
+    "R-RUN-16": "limite connue, sans comportement à tester",
+}
+HEADER = """# Exigences et tests
+
+Généré par `scripts/traceability.py` : ne pas modifier à la main.
+
+Chaque exigence `R-` des spécifications du service et du MCP, et les tests qui la
+vérifient. Un test la nomme dans son nom ou dans sa docstring. Une exigence
+qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
+
+| Exigence | Tests |
+|---|---|
+"""
+
+
+def _key(requirement: str) -> tuple[str, int]:
+    """Sort R-MRG-2 before R-MRG-10.
+
+    Args:
+        requirement: such as R-MRG-10.
+
+    Returns:
+        Its area and number.
+    """
+    area, number = requirement[2:].rsplit("-", 1)
+    return area, int(number)
+
+
+def requirements() -> list[str]:
+    """Every requirement the specifications define, in their order of areas.
+
+    Returns:
+        The identifiers.
+    """
+    found: set[str] = set()
+    for name in SPECIFICATIONS:
+        found |= set(DEFINED.findall((ROOT / name).read_text(encoding="utf-8")))
+    return sorted(found, key=_key)
+
+
+def _from_name(name: str) -> set[str]:
+    """The requirements a test names in its name.
+
+    Args:
+        name: such as test_r_sig_5_9_algorithm.
+
+    Returns:
+        Such as {R-SIG-5, R-SIG-9}.
+    """
+    named = set()
+    for area, numbers in IN_NAME.findall(name):
+        named |= {f"R-{area.upper()}-{n}" for n in numbers.strip("_").split("_")}
+    return named
+
+
+def references() -> dict[str, set[str]]:
+    """The tests of each requirement, as ``file::test``.
+
+    Returns:
+        The tests, by requirement.
+    """
+    tests: dict[str, set[str]] = defaultdict(set)
+    for folder in TESTS:
+        for path in sorted((ROOT / folder).glob("test_*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            where = path.relative_to(ROOT).as_posix()
+            for requirement in NAMED.findall(ast.get_docstring(tree) or ""):
+                tests[requirement].add(where)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    if not node.name.startswith("test_"):
+                        continue
+                    named = _from_name(node.name)
+                    named |= set(NAMED.findall(ast.get_docstring(node) or ""))
+                    for requirement in named:
+                        tests[requirement].add(f"{where}::{node.name}")
+    return tests
+
+
+def table() -> tuple[str, list[str]]:
+    """The table, and the requirements without test.
+
+    Returns:
+        The Markdown, and the identifiers no test names.
+    """
+    tests = references()
+    lines, missing = [], []
+    for requirement in requirements():
+        found = sorted(tests.get(requirement, ()))
+        if requirement in OTHERWISE:
+            lines.append(f"| {requirement} | *{OTHERWISE[requirement]}* |")
+            continue
+        if not found:
+            missing.append(requirement)
+        shown = ", ".join(f"`{test}`" for test in found[:SHOWN])
+        more = f" et {len(found) - SHOWN} autre(s)" if len(found) > SHOWN else ""
+        lines.append(f"| {requirement} | {shown or '**aucun**'}{more} |")
+    return HEADER + "\n".join(lines) + "\n", missing
+
+
+def main() -> int:
+    """Write the table, or check it.
+
+    Returns:
+        0, or 1 when a requirement has no test, or when --check finds the table
+        stale.
+    """
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--check", action="store_true", help="compare only")
+    check = parser.parse_args().check
+    text, missing = table()
+    if missing:
+        print(f"sans test : {' '.join(missing)}")
+        return 1
+    if check:
+        current = TABLE.read_text(encoding="utf-8") if TABLE.exists() else ""
+        if current != text:
+            print("doc/traceability.md n'est pas à jour : relancer le script")
+            return 1
+        return 0
+    TABLE.write_text(text, encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

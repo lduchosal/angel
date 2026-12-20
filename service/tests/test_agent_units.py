@@ -84,7 +84,7 @@ def _request(status: Status, **fields: object) -> Request:
         "expires_at": None,
     }
     values.update(fields)
-    return Request(**values)  # type: ignore[arg-type]
+    return Request(**values)  # type: ignore[arg-type] -- champs du test
 
 
 @pytest.mark.parametrize(
@@ -139,6 +139,7 @@ def test_t_api_5_result_codes_as_specified() -> None:
 
 
 def test_t_api_5_no_code_outside_the_lists() -> None:
+    """R-API-6: no code outside §10.3 and §10.4."""
     patterns = (
         r'code="([a-z_]+)"',
         r'\bcode = "([a-z_]+)"',

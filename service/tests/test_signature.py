@@ -40,6 +40,7 @@ def _annex_blocks() -> list[str]:
 
 
 def test_t_sig_10_payload_is_canonical() -> None:
+    """R-CAN-4: the vector of annex A, to the byte."""
     payload_line = _annex_blocks()[0].encode("utf-8")
     assert len(payload_line) == 1145
     assert canonical_bytes(json.loads(payload_line)) == payload_line

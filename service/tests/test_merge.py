@@ -23,6 +23,10 @@ def _sha(content: bytes | str) -> str:
 
 
 def test_r_mrg_9_payload_of_a_merge(api, served: Served) -> None:
+    """R-MRG-4, R-REQ-1: built by the service from svn, run from the copy, without local
+    path.
+    """
+
     def edit(copy: Path) -> None:
         put(copy, "a.txt", "un\ndeux\n")
         put(copy, "bin.dat", b"\x00\x02")
@@ -122,6 +126,7 @@ def test_t_mrg_6_awkward_names(api, served: Served) -> None:
 
 
 def test_t_mrg_1_text_conflict(api, served: Served) -> None:
+    """R-MRG-5: a text conflict, with its path."""
     served.change("trunk", lambda copy: put(copy, "a.txt", "trunk\n"))
     revision = on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
     response = deposit_merge(api, revision)
@@ -132,6 +137,8 @@ def test_t_mrg_1_text_conflict(api, served: Served) -> None:
 
 
 def test_t_mrg_1_property_conflict(api, served: Served) -> None:
+    """R-MRG-5: a property conflict, with its path."""
+
     def trunk(copy: Path) -> None:
         served.svn("propset", "-q", "couleur", "bleu", "a.txt", cwd=copy)
 
@@ -146,6 +153,7 @@ def test_t_mrg_1_property_conflict(api, served: Served) -> None:
 
 
 def test_t_mrg_1_tree_conflict(api, served: Served) -> None:
+    """R-MRG-5: a tree conflict, with its path."""
     served.change("trunk", lambda copy: served.svn("rm", "-q", "a.txt", cwd=copy))
     revision = on_branch(served, lambda copy: put(copy, "a.txt", "branche\n"))
     error = deposit_merge(api, revision).json()["error"]

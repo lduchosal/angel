@@ -29,6 +29,7 @@ def _events(api: Api) -> list[dict]:
 
 
 def test_run_done(api: Api) -> None:
+    """R-LOG-3: no value of extra_vars in the journal."""
     request_id = _signed(api, check=True, diff=True, extra_vars={"motd": "été"})
     state = api.wait_run(request_id)
     assert state["status"] == "done"
@@ -216,6 +217,7 @@ def test_t_run_5_empty_params_added_by_semaphore(api: Api) -> None:
 
 @pytest.mark.parametrize("answer", ["cut_created", "error_created"])
 def test_t_run_6_answer_lost_task_created(api: Api, answer: str) -> None:
+    """R-RUN-7, R-RUN-8: the POST is sent once; a lost answer is searched."""
     api.fake.post_answer = answer
     state = api.wait_run(_signed(api))
     assert state["status"] == "done"
@@ -225,6 +227,7 @@ def test_t_run_6_answer_lost_task_created(api: Api, answer: str) -> None:
 
 @pytest.mark.parametrize("answer", ["cut", "error_lost"])
 def test_t_run_6_answer_lost_no_task(api: Api, answer: str) -> None:
+    """R-RUN-7, R-RUN-8: the POST is sent once; a lost answer is searched."""
     api.fake.post_answer = answer
     state = api.wait_run(_signed(api))
     assert (state["status"], state["error"]["code"]) == (
