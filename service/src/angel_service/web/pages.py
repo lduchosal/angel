@@ -94,6 +94,22 @@ def list_item(request: Request, now: datetime.datetime) -> dict[str, object]:
     }
 
 
+def _commits(result: dict[str, object], show: Visible) -> list[dict[str, str]]:
+    """The commits of a merge, as its result lists them (R-MRG-12).
+
+    Args:
+        result: the result of the request.
+        show: makes the text visible.
+
+    Returns:
+        repo, status and revision of each repository, as text.
+    """
+    return [
+        {key: show(value) for key, value in as_dict(commit).items()}
+        for commit in as_list(result.get("commits"))
+    ]
+
+
 def detail(
     request: Request, now: datetime.datetime, diffs: bytes | None = None
 ) -> dict[str, object]:
@@ -122,6 +138,7 @@ def detail(
             if request.task_id
             else None
         ),
+        "commits": _commits(result, show),
         "warnings": [
             show(str(as_dict(warning).get("message")))
             for warning in as_list(result.get("warnings"))

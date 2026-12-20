@@ -6,6 +6,7 @@ from collections.abc import Callable, Coroutine
 
 from angel_service.config import Config
 from angel_service.journal import Event, Subject
+from angel_service.merge.execute import execute_merge, resume_merge
 from angel_service.refusal import Refusal
 from angel_service.run.follow import follow_task, search_task
 from angel_service.run.freshness import Freshness, RunContext
@@ -18,16 +19,18 @@ from angel_service.storage.runs import record_task, write_result
 from angel_service.web.display import as_dict
 
 SEARCH_SECONDS = 60.0
+COMMIT_GRACE_SECONDS = 30.0
 CLIENT_ERRORS = range(400, 500)
 
 
 @dataclasses.dataclass(frozen=True)
 class Timing:
-    """Pauses and limits of the follow-up, in seconds."""
+    """Pauses and limits of the follow-up and of a commit, in seconds."""
 
     poll: float
     max_follow: float
     search: float = SEARCH_SECONDS
+    commit_grace: float = COMMIT_GRACE_SECONDS
 
     @classmethod
     def of(cls, config: Config) -> "Timing":
@@ -56,6 +59,8 @@ class Runs(Freshness):
         super().__init__(context)
         self.timing = timing
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self.stopping = False
+        self.committing: set[str] = set()
 
     def approved(self, request_id: str) -> None:
         """Start the execution of a request just approved.
@@ -102,13 +107,21 @@ class Runs(Freshness):
         return self._tasks.get(request_id)
 
     async def stop(self) -> None:
-        """Interrupt the follow-ups; the requests keep their state (R-REC-5)."""
+        """Let a commit end, then interrupt the rest (R-REC-5).
+
+        No commit begins once stopping; one under way has commit_grace seconds. The
+        requests keep their state, for the recovery.
+        """
+        self.stopping = True
+        busy = [task for key, task in self._tasks.items() if key in self.committing]
+        if busy:
+            await asyncio.wait(busy, timeout=self.timing.commit_grace)
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _move(
+    async def move(
         self, request_id: str, start: Status, end: Status, failure: Failure | None
     ) -> None:
         """One transition, through the database thread.
@@ -134,21 +147,19 @@ class Runs(Freshness):
         request = found(await context.worker.run(context.store.get, request_id))
         if request.status != Status.APPROVED:
             return
-        if request.kind != "run":  # never to Semaphore; merges come with §7.4
-            message = "exécution d'un merge : pas encore prise en charge"
-            failure = Failure("svn_error", {}, message)
-            await self._move(request_id, Status.APPROVED, Status.FAILED, failure)
+        if request.kind == "merge":  # never to Semaphore
+            await execute_merge(self, request)
             return
         try:
             stale = await self.changes(request)
         except Refusal as refusal:
             failure = Failure(refusal.code, refusal.details, refusal.message)
-            await self._move(request_id, Status.APPROVED, Status.FAILED, failure)
+            await self.move(request_id, Status.APPROVED, Status.FAILED, failure)
             return
         if stale is not None:
-            await self._move(request_id, Status.APPROVED, Status.STALE, stale)
+            await self.move(request_id, Status.APPROVED, Status.STALE, stale)
             return
-        await self._move(request_id, Status.APPROVED, Status.RUNNING, None)
+        await self.move(request_id, Status.APPROVED, Status.RUNNING, None)
         payload = as_dict(load_canonical(request.payload or b"null"))
         body = task_body(request_id, payload)
         task_id = await self._dispatch(request, body)
@@ -187,6 +198,9 @@ class Runs(Freshness):
         context = self.context
         request = found(await context.worker.run(context.store.get, request_id))
         if request.status != Status.RUNNING:
+            return
+        if request.kind == "merge":
+            await resume_merge(self, request)
             return
         body = task_body(
             request_id, as_dict(load_canonical(request.payload or b"null"))
@@ -267,7 +281,7 @@ class Runs(Freshness):
         context = self.context
         if result is not None:
             await self.write(request.id, result)
-        await self._move(request.id, Status.RUNNING, end, failure)
+        await self.move(request.id, Status.RUNNING, end, failure)
         details: dict[str, object] = {"status": end.value}
         if failure is not None:
             details["code"] = failure.code

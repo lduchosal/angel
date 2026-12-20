@@ -29,11 +29,27 @@ def _free_port() -> int:
 class Served:
     """Repository playbooks, with trunk and the branch of task 1400."""
 
-    def __init__(self, root: Path, port: int) -> None:
+    def __init__(self, root: Path, port: int, name: str = "playbooks") -> None:
         self.root = root
-        self.local = f"file://{root}/svnroot/playbooks"
-        self.url = f"svn://127.0.0.1:{port}/playbooks"
+        self.port = port
+        self.name = name
+        self.local = f"file://{root}/svnroot/{name}"
+        self.url = f"svn://127.0.0.1:{port}/{name}"
         self._copies = 0
+
+    def another(self, name: str) -> "Served":
+        """A second repository on the same server: trunk and branches."""
+        _create(self.root / "svnroot", name)
+        other = Served(self.root, self.port, name)
+        other.svn(
+            "mkdir",
+            "-q",
+            "-m",
+            "init",
+            f"{other.local}/trunk",
+            f"{other.local}/branches",
+        )
+        return other
 
     def svn(self, *arguments: str, cwd: Path | None = None) -> str:
         """Run svn as a person would, in UTF-8."""
@@ -56,7 +72,7 @@ class Served:
     def change(self, path: str, edit: Callable[[Path], None], message="m") -> int:
         """Check out ``path``, edit it, add what is new, commit; the revision."""
         self._copies += 1
-        copy = self.root / f"copy{self._copies}"
+        copy = self.root / f"copy-{self.name}-{self._copies}"
         self.svn("checkout", "-q", f"{self.local}/{path}", str(copy))
         edit(copy)
         self.svn("add", "-q", "--force", ".", cwd=copy)
@@ -81,13 +97,18 @@ class Served:
         )
 
 
+def _create(svnroot: Path, name: str) -> None:
+    """A repository anyone on the server may write to."""
+    subprocess.run(["svnadmin", "create", str(svnroot / name)], check=True)
+    (svnroot / name / "conf" / "svnserve.conf").write_text(CONF, "utf-8")
+
+
 @contextlib.contextmanager
 def serving_svn(root: Path) -> Iterator[Served]:
     """Create the repository, serve it on svn://127.0.0.1, stop it after."""
     svnroot = root / "svnroot"
     svnroot.mkdir()
-    subprocess.run(["svnadmin", "create", str(svnroot / "playbooks")], check=True)
-    (svnroot / "playbooks" / "conf" / "svnserve.conf").write_text(CONF, "utf-8")
+    _create(svnroot, "playbooks")
     port = _free_port()
     served = Served(root, port)
     served.svn(
@@ -153,12 +174,16 @@ def on_branch(served: Served, edit: Callable[[Path], None]) -> int:
     return served.change(BRANCH, edit)
 
 
-def deposit_merge(api, revision: int, message: str = "web: corrige le vhost"):
-    """Ask to merge the branch of task 1400 at ``revision`` into trunk."""
-    merge = {
-        "message": message,
-        "merges": [{"repo": "playbooks", "revision": revision}],
-    }
+def deposit_merge(
+    api, revision: int, message: str = "web: corrige le vhost", **others: int
+):
+    """Ask to merge the branch of task 1400 at ``revision`` into trunk.
+
+    ``others`` gives the revision of the branch in more repositories.
+    """
+    merges = [{"repo": "playbooks", "revision": revision}]
+    merges += [{"repo": name, "revision": number} for name, number in others.items()]
+    merge = {"message": message, "merges": merges}
     body = {
         "kind": "merge",
         "agent": "agent-a",

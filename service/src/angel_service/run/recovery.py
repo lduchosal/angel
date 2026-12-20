@@ -61,6 +61,7 @@ async def recover(runs: Runs) -> int:
     found = await context.worker.run(open_requests, context.worker.connection)
     acted = 0
     for request in found:
+        action: str | None
         if request.status == Status.RUNNING:
             action = _running(runs, request)
         else:
@@ -157,20 +158,21 @@ async def _approved(runs: Runs, request: Open, now: datetime.datetime) -> str | 
     return "failed"
 
 
-def _running(runs: Runs, request: Open) -> str | None:
-    """A dispatched run: followed, its task searched first if unrecorded.
+def _running(runs: Runs, request: Open) -> str:
+    """A dispatched request: never sent again (R-REC-4).
+
+    A run is followed, its task searched first if unrecorded; each commit
+    a merge began is searched in svn log.
 
     Args:
         runs: the executions.
         request: the open request.
 
     Returns:
-        The action taken, or None for a merge (lot 6).
+        The action taken.
     """
-    if request.kind != "run":
-        return None
     runs.resume(request.id)
-    return "followed"
+    return "followed" if request.kind == "run" else "searched"
 
 
 # The table of R-REC-1, by state; running requests are taken up by _running.

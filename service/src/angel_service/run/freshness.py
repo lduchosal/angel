@@ -22,6 +22,37 @@ from angel_service.web.display import as_dict
 SOURCE_ERRORS = frozenset({"svn_error", "semaphore_error"})
 
 
+def refused_now(refusal: Refusal) -> Failure:
+    """A request the sources would refuse now: it is stale.
+
+    Args:
+        refusal: why the payload cannot be built again, other than a source
+            that cannot be read (SOURCE_ERRORS).
+
+    Returns:
+        ``source_changed`` with the code of the refusal.
+    """
+    details: dict[str, object] = {"fields": [], "refusal": refusal.code}
+    return Failure("source_changed", details, refusal.message)
+
+
+def difference(request: Request, current: object) -> Failure | None:
+    """Compare the payload signed with the one built again now.
+
+    Args:
+        request: the request, with its payload.
+        current: the payload built from the sources now.
+
+    Returns:
+        ``source_changed`` with the fields that differ, or None.
+    """
+    fields = changed_fields(load_canonical(request.payload or b"null"), current)
+    if not fields:
+        return None
+    message = f"sources modifiées depuis le dépôt : {len(fields)} champ(s)"
+    return Failure("source_changed", {"fields": fields}, message)
+
+
 @dataclasses.dataclass(frozen=True)
 class RunContext:
     """The database, the sources and the journal of the executions."""
@@ -67,13 +98,8 @@ class Freshness:
         except Refusal as refusal:
             if refusal.code in SOURCE_ERRORS:
                 raise
-            details: dict[str, object] = {"fields": [], "refusal": refusal.code}
-            return Failure("source_changed", details, refusal.message)
-        fields = changed_fields(load_canonical(request.payload or b"null"), current)
-        if not fields:
-            return None
-        message = f"sources modifiées depuis le dépôt : {len(fields)} champ(s)"
-        return Failure("source_changed", {"fields": fields}, message)
+            return refused_now(refusal)
+        return difference(request, current)
 
     async def _rebuild(
         self, request: Request, asked: dict[str, object]

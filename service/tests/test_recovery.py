@@ -152,18 +152,6 @@ def test_r_rec_1_pending(api: Api) -> None:
     assert api.db(api.side.store.get, waiting).status == Status.EXPIRED
 
 
-def test_r_rec_1_running_merge_left_to_lot_6(api: Api) -> None:
-    new = NewRequest("merge", "agent-a", "1", "r", {"m": 1})
-    store = api.side.store
-    request_id = api.db(store.create, new, api.clock()).request.id
-    payload = {"kind": "merge"}
-    api.db(store.set_pending, request_id, payload, api.clock(), b"[]")
-    api.db(approve_in_sql, api.side.worker.connection, request_id)
-    api.db(store.transition, request_id, Status.APPROVED, Status.RUNNING, api.clock())
-    assert _recover(api) == 0
-    assert api.db(store.get, request_id).status == Status.RUNNING
-
-
 def test_resume_of_a_request_no_longer_running(api: Api) -> None:
     request_id = api.deposit().json()["id"]
     api.client.portal.call(api.side.runs.resume, request_id)

@@ -10,7 +10,9 @@
 {% if error_message %}<p class="error-message">{{ error_message }}</p>{% endif %}
 {% if task %}<p class="task">Tâche Semaphore n° <strong>{{ task.id }}</strong>, état : {{ task.status }}</p>{% endif %}
 {% for warning in warnings %}<p class="alert">{{ warning }}</p>{% endfor %}
-{% if request.status == "unknown" %}<p class="alert">Résultat inconnu : rien ne sera relancé. Vérifiez dans Semaphore la tâche dont le message est « angel {{ request.id }} ».</p>{% endif %}
+{% if commits %}<ul class="commits">{% for commit in commits %}<li>{{ commit.repo }} : {{ commit.status }}{% if commit.revision %} r{{ commit.revision }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if request.status == "unknown" and request.kind == "merge" %}<p class="alert">Résultat inconnu : rien ne sera relancé. Cherchez dans svn log de trunk la ligne « Angel-Request: {{ request.id }} ».</p>
+{% elif request.status == "unknown" %}<p class="alert">Résultat inconnu : rien ne sera relancé. Vérifiez dans Semaphore la tâche dont le message est « angel {{ request.id }} ».</p>{% endif %}
 {% if decided_by %}<p class="decision">{{ "Refusée" if request.status == "rejected" else "Approuvée" }} par <strong>{{ decided_by }}</strong>{% if decision_comment %} : « {{ decision_comment }} »{% endif %}</p>{% endif %}
 
 {% if run %}

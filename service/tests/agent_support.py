@@ -94,7 +94,7 @@ class Api:
 
     def wait_run(self, request_id: str) -> dict:
         """Wait until the execution of a request is over; give its state."""
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while self.side.runs.running(request_id) is not None:
             assert time.monotonic() < deadline
             time.sleep(0.01)

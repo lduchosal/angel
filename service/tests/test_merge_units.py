@@ -12,6 +12,7 @@ from svn_support import SVN
 
 from angel_service.config import load_config
 from angel_service.config.model import Repository, SvnConfig
+from angel_service.merge.commit import find_commit, search_commit
 from angel_service.merge.diffs import DiffsError, Shown, pack, unpack
 from angel_service.merge.entry import read_merge
 from angel_service.merge.files import content_digest, copied_from
@@ -271,3 +272,19 @@ def test_r_mrg_8_copy_made_again_when_unusable(tmp_path: Path) -> None:
 
     seen = asyncio.run(scenario())
     assert seen == [".svn", f"{other.url}/trunk"]
+
+
+def test_r_rec_3_find_commit_edges(tmp_path: Path) -> None:
+    config = SvnConfig(Path(SVN), "ssh", 60, 1024, 10)
+    svn = Svn(config, tmp_path / "home")
+    repository, _url = _repository(tmp_path, "un")
+    absent = Repository("playbooks", f"file://{tmp_path}/absent", "trunk")
+
+    async def scenario() -> tuple[object, ...]:
+        after_head = await find_commit(svn, repository, 1, "id")
+        searched = await search_commit(svn, absent, 0, "id", 0.05)
+        with pytest.raises(SvnError):
+            await find_commit(svn, absent, 0, "id")
+        return after_head, searched
+
+    assert asyncio.run(scenario()) == (None, None)

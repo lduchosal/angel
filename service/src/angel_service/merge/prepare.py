@@ -33,6 +33,7 @@ class Prepared:
     files: list[dict[str, object]]
     diff: bytes
     sizes: list[int | None]
+    folder: Path
 
 
 def branch_of(config: Config, agent: str, task: str) -> str:
@@ -191,7 +192,7 @@ async def prepare_one(workspace: Workspace, merge: Merge, branch: str) -> Prepar
         "diff_sha256": hashlib.sha256(diff).hexdigest(),
         "files": files,
     }
-    return Prepared(part, files, diff, sizes)
+    return Prepared(part, files, diff, sizes, folder)
 
 
 def check_sizes(config: Config, prepared: list[Prepared]) -> None:

@@ -65,7 +65,7 @@ def _no_doctype(*_declaration: object) -> None:
     raise SvnError(message)
 
 
-def _xml(output: bytes) -> ElementTree.Element:
+def parse_xml(output: bytes) -> ElementTree.Element:
     """Parse an XML output of svn, without document type nor entity.
 
     Args:
@@ -112,7 +112,7 @@ def parse_status(output: bytes) -> list[Change]:
         SvnError: an entry without state.
     """
     changes = []
-    for entry in _xml(output).iter("entry"):
+    for entry in parse_xml(output).iter("entry"):
         status = entry.find("wc-status")
         if status is None:
             message = "svn status : état absent"
@@ -211,7 +211,7 @@ def copy_sources(output: bytes) -> dict[str, str]:
         ``path@revision`` relative to the repository root, by path.
     """
     sources = {}
-    for entry in _xml(output).iter("entry"):
+    for entry in parse_xml(output).iter("entry"):
         root = entry.findtext("repository/root", "")
         url = entry.findtext("wc-info/copy-from-url")
         revision = entry.findtext("wc-info/copy-from-rev")

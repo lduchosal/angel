@@ -225,6 +225,5 @@ def test_signed_merge_never_sent_to_semaphore(api, served: Served) -> None:
     request_id = deposit_merge(api, revision).json()["id"]
     api.approve(request_id)
     state = api.wait_run(request_id)
-    assert state["status"] == "failed"
-    assert state["error"]["code"] == "svn_error"
-    assert not [call for call in api.fake.calls if call[0] == "POST"]
+    assert state["status"] == "done"
+    assert not api.fake.calls
