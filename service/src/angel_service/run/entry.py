@@ -7,9 +7,11 @@ from angel_service.refusal import Refusal
 from angel_service.signature.canonical import CanonicalError, canonical_bytes
 
 FIELDS = {"template", "limit", "tags", "skip_tags", "check", "diff", "extra_vars"}
-LIMIT = re.compile(r"[!&]?[A-Za-z0-9*][A-Za-z0-9_.*-]{0,127}")
-TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
-TOP_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+# The patterns of §6.1. With re.ASCII, \w is exactly [A-Za-z0-9_]: without
+# it, Python would also accept accented and other Unicode letters.
+LIMIT = re.compile(r"[!&]?[A-Za-z0-9*][\w.*-]{0,127}", re.ASCII)
+TAG = re.compile(r"\w[\w.-]{0,63}", re.ASCII)
+TOP_KEY = re.compile(r"[A-Za-z_]\w{0,63}", re.ASCII)
 MAX_ITEMS = 50
 MAX_TEMPLATE = 255
 MAX_KEYS = 50

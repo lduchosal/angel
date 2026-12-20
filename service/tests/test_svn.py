@@ -85,8 +85,9 @@ def test_last_changed_revision_of_trunk(served) -> None:
 def test_svn_error_without_detail(served) -> None:
     _local, repository = served
     missing = Repository("playbooks", repository.url, "absent")
+    config = _config(SVN)
     with pytest.raises(SvnError) as caught:
-        _revision(_config(SVN), missing)
+        _revision(config, missing)
     assert (caught.value.code, caught.value.message) == (
         "svn_error",
         "svn info a échoué",
@@ -102,20 +103,23 @@ def _script(tmp_path: Path, body: str) -> str:
 
 def test_svn_cannot_start(tmp_path: Path) -> None:
     repository = Repository("playbooks", "svn://127.0.0.1:1/playbooks", "trunk")
+    config = _config(str(tmp_path / "absent"))
     with pytest.raises(SvnError, match="ne peut pas être lancé"):
-        _revision(_config(str(tmp_path / "absent")), repository)
+        _revision(config, repository)
 
 
 def test_svn_timeout(tmp_path: Path) -> None:
     repository = Repository("playbooks", "svn://127.0.0.1:1/playbooks", "trunk")
+    config = _config(_script(tmp_path, "exec sleep 10"), timeout=1)
     with pytest.raises(SvnError, match="délai dépassé"):
-        _revision(_config(_script(tmp_path, "exec sleep 10"), timeout=1), repository)
+        _revision(config, repository)
 
 
 def test_svn_unreadable_revision(tmp_path: Path) -> None:
     repository = Repository("playbooks", "svn://127.0.0.1:1/playbooks", "trunk")
+    config = _config(_script(tmp_path, "echo abc"))
     with pytest.raises(SvnError, match="révision illisible"):
-        _revision(_config(_script(tmp_path, "echo abc")), repository)
+        _revision(config, repository)
 
 
 def test_svn_environment_and_arguments(tmp_path: Path, monkeypatch) -> None:
