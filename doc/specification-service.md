@@ -2,7 +2,7 @@
 
 C'est le document principal. Trois autres parties ont leur propre spécification : le [MCP](specification-mcp.md), l'[extension pour code-server](specification-extension.md) et le [CLI](specification-cli.md).
 
-Version 1.0-rc2, 20 décembre 2026. Destiné au développeur.
+Version 1.0-rc3, 20 décembre 2026. Destiné au développeur.
 
 Les noms d'hôtes, de dépôts et de personnes sont des exemples (`example.org`, `agent-a`, `alice`).
 
@@ -129,6 +129,7 @@ timeout_seconds = 30
 poll_interval_seconds = 2
 max_follow_seconds = 21600
 code_repository = "playbooks"
+code_repository_id = 4          # numéro du même dépôt dans Semaphore
 denied_templates = []
 
 [svn]
@@ -161,7 +162,7 @@ trunk = "trunk"
 | `task` | `^[0-9]{1,10}$`, identifiant de la tâche de l'agent |
 | `reason` | texte libre, 1 à 2000 caractères. **Non vérifié, jamais signé** |
 | `payload` | l'action exacte, figée au passage à `pending` ; `null` avant |
-| `payload_sha256` | empreinte du payload canonique |
+| `payload_sha256` | empreinte du payload canonique ; `null` tant que `payload` l'est |
 | dates | UTC, RFC 3339, à la seconde, suffixe `Z` |
 
 - **R-REQ-1.** Le service construit le payload lui-même, à partir des sources (svn, Semaphore). Il ne recopie jamais une description donnée par l'agent.
@@ -281,6 +282,25 @@ pending ──signature──▶ approved ──▶ running ──▶ done
       "tags": ["vhost"]
     }
   },
+  "sources": {
+    "environments": [
+      {
+        "id": 5,
+        "name": "web",
+        "sha256": "dd470bedf3a00c801f812336e14d7ddcb899f558aa4a097f74726a8d7bb7cb3d"
+      }
+    ],
+    "inventory": {
+      "id": 3,
+      "name": "production",
+      "sha256": "d3b1bf887222a7ad537188a7f838cb121f0c36a1b9d388ba986dd3c9ff0f7e6a"
+    },
+    "repository": {
+      "id": 4,
+      "name": "playbooks",
+      "sha256": "666a8ff5ae78b525db35cde387d781f8b97ece56ce393d8726bee1d444135617"
+    }
+  },
   "params": {
     "check": true,
     "diff": true,
@@ -307,9 +327,24 @@ pending ──signature──▶ approved ──▶ running ──▶ done
 
 `template` contient exactement les champs ci-dessus. Un champ absent de la réponse de Semaphore vaut `null`. `task_params` est recopié **en entier**, champs inconnus compris : il change le comportement de la tâche.
 
+`environment_id` est exclu : Semaphore le calcule, c'est toujours le premier élément d'`environment_ids`, et le lancement n'utilise que cette liste. Son **ordre** est conservé, car le dernier environnement l'emporte.
+
+- **R-RUN-14.** Un numéro ne suffit pas : le contenu d'un environnement, d'un inventaire ou d'un dépôt peut changer sans que le numéro change. `sources` contient pour chacun l'empreinte SHA-256 de la forme canonique de ces champs, lus par l'API. Un champ absent vaut `null`, une liste absente `[]`.
+
+| Source | Champs |
+|---|---|
+| environnement | `id`, `name`, `json`, `env`, `secrets`, `secret_storage_id`, `secret_storage_key_prefix`, `sync_paths` |
+| inventaire | `id`, `name`, `type`, `inventory`, `variables`, `repository_id`, `ssh_key_id`, `become_key_id`, `runner_tag` |
+| dépôt | `id`, `name`, `git_url`, `git_branch`, `ssh_key_id` |
+
+  `secrets` est réduit à `name` et `type`, trié par type puis par nom. `sync_paths` est recopié tel quel. Un nombre à virgule donne `semaphore_error`.
+
+- **R-RUN-15.** Le template DOIT utiliser le dépôt `code_repository_id`, et l'inventaire DOIT avoir `repository_id` à `null` ou égal à celui-ci. Sinon : `template_unsupported`. Autrement, `code.revision` ne décrirait pas le code exécuté.
+- **R-RUN-16. Limite connue.** Semaphore ne renvoie pas la valeur des secrets : leur changement n'est pas détecté. Seul un gestionnaire du projet Semaphore peut les modifier, ce qui est hors de portée de l'agent.
+
 ### 6.3 Exécution
 
-1. Relire le template et `code.revision`. Reconstruire le payload. S'il diffère du payload signé : `stale`.
+1. Relire le template, ses sources et `code.revision`. Reconstruire le payload. S'il diffère du payload signé : `stale`.
 2. Dans une transaction : passer à `running` et enregistrer `dispatched_at`. **Avant** l'appel.
 3. `POST /api/project/{project_id}/tasks`, en-tête `Authorization: Bearer <jeton>` :
 
@@ -585,6 +620,22 @@ Pour un merge, `kind` vaut `merge` et `run` est remplacé par `"merge": {"messag
 | 429 | `too_many_pending`, `too_many_attempts` |
 | 502 | `svn_error`, `semaphore_error` |
 
+### 10.4 Codes de résultat
+
+Ils apparaissent dans `error.code` ou `result.warnings` d'une demande, jamais comme réponse HTTP.
+
+| État | Codes |
+|---|---|
+| `refused` | tout code de 10.3 levé par la préparation, `prepare_timeout`, `interrupted` |
+| `stale` | `source_changed`, avec dans `details` la liste des champs du payload qui diffèrent |
+| `failed`, avant l'exécution | `svn_error`, `semaphore_error`, `interrupted` |
+| `failed`, run | `task_rejected` (refus de Semaphore), `params_mismatch`, `task_failed`, `task_stopped` |
+| `failed`, merge | `trunk_moved`, `svn_error` |
+| `unknown` | `dispatch_unconfirmed`, `commit_unconfirmed`, `follow_timeout` |
+| avertissement | `revision_mismatch` |
+
+- **R-API-6.** Le service n'utilise aucun code hors de 10.3 et 10.4. Un test compare ces listes au code source.
+
 **R-API-5.** Un message d'erreur ne contient ni secret, ni chemin local, ni trace Python.
 
 ## 11. Page de signature
@@ -600,7 +651,7 @@ Demandes `pending` d'abord, la plus ancienne en tête, puis les 100 dernières t
 1. Phrase de résumé : « Exécuter **deploy-web** sur **web1.example.org** en **simulation** ».
 2. Cible, d'après `effective`. Sans `limit`, ou si `limit` contient `all` ou `*` : encadré d'alerte « **Tout l'inventaire** ».
 3. Mode : « Simulation » ou « **Modification réelle** ».
-4. Tags, variables, playbook, révision du code. Une valeur qui vient du template et non de la demande porte la mention « défaut du template ». `arguments` du template, s'il n'est pas `[]`, est affiché en alerte : il peut contenir n'importe quelle option.
+4. Tags, variables, playbook, révision du code. Une valeur qui vient du template et non de la demande porte la mention « défaut du template ». `arguments` du template, s'il n'est pas `[]`, est affiché en alerte : il peut contenir n'importe quelle option. Environnements et inventaire sont affichés par leur nom, avec la mention « contenu non affiché, contrôlé par empreinte ».
 5. Agent, tâche, dates.
 6. Motif, sous le titre « Texte de l'agent, non vérifié ».
 7. Boutons « Refuser » et « Signer et exécuter ».
@@ -657,9 +708,9 @@ Permissions-Policy: publickey-credentials-get=(self), publickey-credentials-crea
 Même niveau que [kenboard](https://github.com/lduchosal/kenboard). Les contrôles, les seuils et la méthode sont dans [quality.md](quality.md), qui fait partie de cette spécification.
 
 - **R-QUA-1.** `./scripts/publish.sh --quality` lance tous les contrôles de quality.md et s'arrête au premier échec. Tous ses seuils sont bloquants.
-- **R-QUA-2.** Un niveau atteint ne redescend pas. Aucun seuil ni aucune exception n'est modifié sans accord du commanditaire.
+- **R-QUA-2.** Un niveau atteint ne redescend pas. Aucun seuil ni aucune exception n'est modifié sans l'accord du mainteneur, donné comme l'explique quality.md.
 - **R-QUA-3.** Chaque `noqa` ou `type: ignore` porte sa raison.
-- **R-QUA-4.** GitHub Actions lance les contrôles sur chaque PR, avec Python 3.12 et 3.13 sous Linux, et les tests sous FreeBSD 15, avec les paquets du système pour les dépendances d'exécution. Les tests de bout en bout dans Chromium sont obligatoires sous Linux seulement.
+- **R-QUA-4.** GitHub Actions lance les contrôles sur chaque PR, avec Python 3.12 et 3.13 sous Linux, et les tests sous FreeBSD 15, avec les paquets du système pour les dépendances d'exécution. Les tests de bout en bout dans Chromium sont obligatoires sous Linux seulement. Les tests du CLI passent aussi sous macOS, avec Python 3.12.
 - **R-QUA-5.** Actions tierces fixées par empreinte de commit. Jeton en lecture seule par défaut. Pas de `pull_request_target`.
 - **R-QUA-6.** Release créée à partir d'une étiquette posée par un humain. Elle contient un wheel par programme, le `.vsix` de l'extension, `SHA256SUMS` et une attestation de provenance. Aucune publication planifiée.
 
@@ -690,6 +741,8 @@ Le nom de chaque test contient son identifiant. Utiliser de **vrais** dépôts s
 | T-RUN-8 | demande sans `limit` ni `tags`, template qui en a | `effective` et page montrent ceux du template |
 | T-RUN-9 | chaque champ de `task_params` modifié après le dépôt, y compris un champ inconnu | `stale` |
 | T-RUN-10 | template d'une autre `app` | `template_unsupported` |
+| T-RUN-11 | contenu d'un environnement, d'un inventaire ou d'un dépôt modifié sans changer son numéro ; ordre des environnements inversé | `stale`, aucun `POST` |
+| T-RUN-12 | template ou inventaire d'un autre dépôt | `template_unsupported` |
 | T-MRG-1 | conflit de texte, de propriété, d'arborescence | `merge_conflict` |
 | T-MRG-2 | branche modifiée après le dépôt ; `trunk` modifié | `stale` |
 | T-MRG-3 | `trunk` modifié entre le contrôle et le commit | `trunk_moved`, rien n'est committé |
@@ -708,6 +761,7 @@ Le nom de chaque test contient son identifiant. Utiliser de **vrais** dépôts s
 | T-API-4 | `output` d'un merge ; d'un run non lancé, en cours, expiré | 409 ; 200 avec le bon `complete` |
 | T-SES-1 | 50 échecs de connexion depuis une adresse | cette adresse reçoit 429, une autre se connecte et signe |
 | T-ARC-1 | droits et groupe des sockets, dès leur création ; arrêt propre ; redémarrage après `SIGKILL` | `0660`, bon groupe ; sockets supprimés ; redémarrage réussi |
+| T-API-5 | codes levés par le service comparés à 10.3 et 10.4 | aucun code absent des listes |
 | T-UI-1 | `<script>`, HTML et attributs dans motif, chemin, diff, variables | affichés comme du texte |
 | T-UI-2 | caractères bidirectionnels et invisibles | visibles, avec alerte |
 | T-UI-3 | en-têtes de R-UI-8 sur chaque réponse, erreurs comprises | présents |
@@ -734,19 +788,33 @@ La version 1.0.0 est acceptée si chaque exigence `R-` renvoie à au moins un te
 
 ## Annexe A. Vecteurs de test
 
-Payload canonique, 784 octets, sur une seule ligne :
+Payload canonique, 1145 octets, sur une seule ligne :
 
 ```text
-{"agent":"agent-a","code":{"repo":"playbooks","revision":1200},"effective":{"limit":["web1.example.org"],"skip_tags":[],"tags":["vhost"]},"extra_vars":{"motd":"été"},"kind":"run","params":{"check":true,"diff":true,"limit":["web1.example.org"],"skip_tags":[],"tags":[]},"project_id":1,"task":"1400","template":{"allow_override_args_in_task":false,"app":"ansible","arguments":"[]","environment_ids":[5],"git_branch":null,"id":42,"inventory_id":3,"name":"deploy-web","playbook":"deploy-web.yml","repository_id":4,"runner_tag":null,"task_params":{"allow_debug":false,"allow_override_inventory":false,"allow_override_limit":true,"allow_override_skip_tags":true,"allow_override_tags":true,"limit":["web"],"skip_tags":[],"tags":["vhost"]},"type":null,"working_directory":null},"version":1}
+{"agent":"agent-a","code":{"repo":"playbooks","revision":1200},"effective":{"limit":["web1.example.org"],"skip_tags":[],"tags":["vhost"]},"extra_vars":{"motd":"été"},"kind":"run","params":{"check":true,"diff":true,"limit":["web1.example.org"],"skip_tags":[],"tags":[]},"project_id":1,"sources":{"environments":[{"id":5,"name":"web","sha256":"dd470bedf3a00c801f812336e14d7ddcb899f558aa4a097f74726a8d7bb7cb3d"}],"inventory":{"id":3,"name":"production","sha256":"d3b1bf887222a7ad537188a7f838cb121f0c36a1b9d388ba986dd3c9ff0f7e6a"},"repository":{"id":4,"name":"playbooks","sha256":"666a8ff5ae78b525db35cde387d781f8b97ece56ce393d8726bee1d444135617"}},"task":"1400","template":{"allow_override_args_in_task":false,"app":"ansible","arguments":"[]","environment_ids":[5],"git_branch":null,"id":42,"inventory_id":3,"name":"deploy-web","playbook":"deploy-web.yml","repository_id":4,"runner_tag":null,"task_params":{"allow_debug":false,"allow_override_inventory":false,"allow_override_limit":true,"allow_override_skip_tags":true,"allow_override_tags":true,"limit":["web"],"skip_tags":[],"tags":["vhost"]},"type":null,"working_directory":null},"version":1}
 ```
 
 | Donnée | Valeur hexadécimale |
 |---|---|
-| `payload_sha256` | `d04ccffc8fc3954908ba9f74db69ea9411268dc0f26069a43b345c1c8bd28956` |
+| `payload_sha256` | `b41ecbd5c349cb57b95b82e2d7a1bf699d29e270dec5c0b30b8996d3d6b7d29f` |
 | `id` | `018f3c1e7b2a7c4d9e5f0123456789ab` |
 | `nonce` | `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` |
-| Challenge d'approbation | `c03648d00fb8e973d59a40f96677037c83bddccc45cfb2e5f97ad213953970dc` |
+| Challenge d'approbation | `1d2070da133987eb146c54139fb40fbed6c48ee23a06394cbd247ac827bfda1b` |
 | Challenge de connexion, même nonce | `89ef462a1dbe6dbbbc1b9ee7edd5233dfb9ddec0e5eb1bec8e6e3d915df8af39` |
+
+Empreintes de `sources`, calculées sur ces lignes :
+
+```text
+{"env":null,"id":5,"json":"{\"motd\":\"bonjour\"}","name":"web","secret_storage_id":null,"secret_storage_key_prefix":null,"secrets":[{"name":"api_key","type":"var"}],"sync_paths":[]}
+{"become_key_id":null,"id":3,"inventory":"hosts","name":"production","repository_id":null,"runner_tag":null,"ssh_key_id":7,"type":"file","variables":null}
+{"git_branch":"trunk","git_url":"svn+ssh://svn@svn.example.org/playbooks","id":4,"name":"playbooks","ssh_key_id":7}
+```
+
+| Source | SHA-256 |
+|---|---|
+| environnement | `dd470bedf3a00c801f812336e14d7ddcb899f558aa4a097f74726a8d7bb7cb3d` |
+| inventaire | `d3b1bf887222a7ad537188a7f838cb121f0c36a1b9d388ba986dd3c9ff0f7e6a` |
+| dépôt | `666a8ff5ae78b525db35cde387d781f8b97ece56ce393d8726bee1d444135617` |
 
 ## Annexe B. Comportements constatés
 
@@ -757,7 +825,9 @@ Constatés le 20 décembre 2026, avec Semaphore 2.21 et Subversion 1.15.
 - Un template renvoie `id`, `name`, `app`, `playbook`, `arguments` (chaîne), `inventory_id`, `repository_id`, `environment_id`, `environment_ids`, `allow_override_args_in_task` et `task_params`.
 - `task_params` peut contenir `allow_debug`, `allow_override_inventory`, `allow_override_limit`, `allow_override_tags`, `allow_override_skip_tags`, `limit`, `tags`, `skip_tags`, `hide_dry_run`, `hide_diff` et des réglages Galaxy.
 - Un paramètre non autorisé est accepté par l'API, conservé dans la tâche, puis ignoré au lancement. La relecture de l'étape 5 (section 6.3) ne le détecte donc pas : seul R-RUN-4 protège.
-- Le rôle *Task Runner* peut lire les templates, les tâches et leur journal, lancer et arrêter une tâche. Il ne peut modifier ni template, ni inventaire, ni environnement.
+- `environment_id` est une copie du premier élément d'`environment_ids`, calculée à la lecture. Le lancement n'utilise que la liste.
+- L'API renvoie le nom et le type des secrets d'un environnement, jamais leur valeur.
+- Le rôle *Task Runner* peut lire les templates, les environnements, les inventaires, les dépôts, les tâches et leur journal, lancer et arrêter une tâche. Il ne peut modifier ni template, ni inventaire, ni environnement.
 - Une tâche renvoie `id`, `template_id`, `status`, `user_id`, `created`, `start`, `end`, `commit_hash`, `message` et `params`, par exemple `{"limit": ["web1"]}`.
 - États non terminaux : `waiting`, `starting`, `waiting_confirmation`, `confirmed`, `rejected`, `running`, `stopping`. Terminaux : `success`, `error`, `stopped`.
 - `GET .../tasks/{id}/output` renvoie une liste de `{id, task_id, time, output, stage_id}`.

@@ -1,6 +1,6 @@
 # Spécification du MCP angel
 
-Version 1.0-rc2, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend les menaces, le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
+Version 1.0-rc3, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend les menaces, le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
 
 ## 1. But
 
@@ -211,8 +211,8 @@ Utiliser un faux service sur un socket Unix, et le client officiel du paquet `mc
 | T-MCP-10 | 11 requêtes simultanées de A, une de B | la onzième refusée, B servi |
 | T-MCP-11 | déconnexion pendant une attente, puis pendant un dépôt | appel abandonné ; dépôt mené à terme |
 | T-MCP-12 | `listen` sur une autre adresse, empreintes en double | refus de démarrer |
-| T-MCP-14 | `whoami` avec chaque jeton | bon agent |
 | T-MCP-13 | jeton et motif de test recherchés dans journal et erreurs | absents |
+| T-MCP-14 | `whoami` avec chaque jeton | bon agent |
 
 Accepté quand chaque exigence `R-MCP` renvoie à un test et que tous passent sous FreeBSD et Linux.
 

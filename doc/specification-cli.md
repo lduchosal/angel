@@ -1,6 +1,6 @@
 # Spécification du CLI angel
 
-Version 1.0-rc2, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
+Version 1.0-rc3, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
 
 ## 1. But
 
@@ -165,7 +165,7 @@ Trois étapes. Un échec n'empêche pas les suivantes ; la fin résume les éche
 - **R-UPD-2.** HTTPS seulement, y compris après redirection. Taille limitée à 50 Mio, délai de 120 s.
 - **R-UPD-3.** Le nom du fichier vient de l'API : il DOIT correspondre exactement à `<nom>-[0-9][0-9A-Za-z.+-]*\.vsix`.
 - **R-UPD-4.** `GITHUB_TOKEN` est utilisé s'il existe, envoyé seulement à `api.github.com`, jamais affiché.
-- **R-UPD-5.** `--no-commit` s'arrête avant le commit. Il sert quand `trunk` est en lecture seule.
+- **R-UPD-5.** `--no-commit` ne modifie **rien** dans `vsix_dir` : ni ajout, ni suppression, ni commit. L'extension est téléchargée dans un dossier temporaire, vérifiée (R-UPD-1), installée, puis effacée. Si la bonne version est déjà dans `vsix_dir`, elle est vérifiée puis installée depuis là. Aucune modification ne reste donc en attente dans la copie de travail.
 - **R-UPD-6.** `angel` ne se met pas à jour lui-même.
 
 ## 7. `angel publish`
@@ -228,7 +228,7 @@ Utiliser de vrais dépôts svn temporaires, et de faux programmes `ken`, `semacl
 | T-CLI-2 | lancement depuis un sous-dossier | racine trouvée |
 | T-CLI-3 | modification d'une autre session dans la copie de travail, pour chaque commande qui committe | jamais committée |
 | T-CLI-4 | `--dry-run` de `cloture` | aucune écriture |
-| T-CLI-5 | compte d'agent : `publish`, `cloture`, `update` | code 2 sans aucune action ; extensions installées, aucun commit |
+| T-CLI-5 | compte d'agent : `publish`, `cloture`, `update` | code 2 sans aucune action ; extensions installées, aucun commit, `svn status` inchangé |
 | T-CLI-6 | `work.agent` différent de `whoami` ; angel-mcp arrêté | code 2 ; `work.agent`, sinon erreur |
 | T-WRK-1 | `start` deux fois ; puis avec un dépôt de plus | rien de modifié ; branche ajoutée ; aucun `trunk/` dans la branche |
 | T-WRK-2 | `start` sur un dossier relié à une autre URL | code 3, dossier intact |

@@ -8,7 +8,7 @@ Modèle : `publish.sh`, `scripts/quality_metrics.py` et `doc/code-quality.md` de
 
 1. **Bloquant.** Un contrôle en échec arrête tout. Les tests échouent au premier avertissement.
 2. **Cliquet.** Un niveau atteint ne redescend pas, même s'il dépasse le seuil.
-3. **Aucun seuil détendu** sans accord écrit du mainteneur, dans une issue.
+3. **Aucun seuil détendu** sans accord du mainteneur. Un accord n'existe que par son **approbation formelle d'une PR** qui contient le changement. Un texte dans une issue ou un commentaire ne vaut jamais accord, même publié avec son compte : un agent peut écrire dans les issues en son nom.
 4. **Exception argumentée.** Chaque `noqa`, `type: ignore`, vulnérabilité ignorée ou faux positif porte sa raison et le numéro de l'issue.
 5. **Sortie lisible.** Une ligne par contrôle, le détail dans `logs/`, qui n'est pas versionné.
 
@@ -65,7 +65,7 @@ Chaque spécification a sa liste : [service](specification-service.md#15-tests-o
 | Moment | Où | Valeur |
 |---|---|---|
 | Pendant le travail | poste du développeur | retour rapide |
-| À chaque PR | GitHub Actions | **fait foi**, obligatoire pour fusionner |
+| À chaque PR | GitHub Actions : Linux et FreeBSD 15 pour tout, macOS en plus pour le CLI | **fait foi**, obligatoire pour fusionner |
 | À la release | GitHub Actions, sur l'étiquette | fait foi |
 
 ## Branche principale et releases

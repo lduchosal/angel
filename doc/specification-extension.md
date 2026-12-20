@@ -1,6 +1,6 @@
 # Spécification de l'extension angel pour code-server
 
-Version 1.0-rc2, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
+Version 1.0-rc3, 20 décembre 2026. Destiné au développeur. Complète la [spécification d'angel-service](specification-service.md), dont elle reprend le vocabulaire, les états et les conventions (**DOIT**, identifiants `R-`, questions dans une issue avant de coder).
 
 ## 1. But
 
