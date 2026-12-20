@@ -37,6 +37,7 @@ STATE = DEMO / "state"
 CONFIG = DEMO / "angel.toml"
 CERT, KEY = DEMO / "localhost.pem", DEMO / "localhost-key.pem"
 PORT = 8443
+INSTALL_HINT = "brew install mkcert, puis TRUST_STORES=system mkcert -install"
 ORIGIN = f"https://localhost:{PORT}"
 
 CONFIG_TEXT = """\
@@ -143,13 +144,15 @@ def certificate() -> bool:
         return True
     mkcert = shutil.which("mkcert")
     if mkcert is None:
-        print(
-            "mkcert est nécessaire : brew install mkcert, puis mkcert -install",
-            file=sys.stderr,
-        )
+        print(f"mkcert est nécessaire : {INSTALL_HINT}", file=sys.stderr)
         return False
     command = [mkcert, "-cert-file", str(CERT), "-key-file", str(KEY), "localhost"]
-    subprocess.run(command, check=True)
+    # Only the system store: with Java present, mkcert would also try its
+    # keystore and fail when there is none.
+    env = os.environ | {"TRUST_STORES": "system"}
+    if subprocess.run(command, check=False, env=env).returncode != 0:
+        print(f"mkcert a échoué ; l'autorité est-elle installée ? {INSTALL_HINT}")
+        return False
     return True
 
 
