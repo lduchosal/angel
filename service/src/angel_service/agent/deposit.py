@@ -9,7 +9,7 @@ from angel_service.run.entry import RunEntry, read_entry
 from angel_service.storage.records import NewRequest
 
 FIELDS = frozenset({"kind", "agent", "task", "reason", "run", "merge"})
-TASK = re.compile(r"[0-9]{1,10}")
+TASK = re.compile(r"\d{1,10}", re.ASCII)  # ASCII: \d is then [0-9] only
 MAX_REASON = 2000
 
 

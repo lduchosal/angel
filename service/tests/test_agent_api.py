@@ -48,6 +48,7 @@ def test_deposit_pending(api: Api) -> None:
         ({"agent": "agent-z"}, "unknown_agent", 403),
         ({"agent": ""}, "invalid_request", 400),
         ({"task": "14a"}, "invalid_request", 400),
+        ({"task": "\u0661\u0664"}, "invalid_request", 400),
         ({"task": "12345678901"}, "invalid_request", 400),
         ({"reason": ""}, "invalid_request", 400),
         ({"reason": "x" * 2001}, "invalid_request", 400),
