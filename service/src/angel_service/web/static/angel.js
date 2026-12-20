@@ -226,10 +226,6 @@ function setupEnroll() {
           ...options,
           challenge: fromBase64url(options.challenge),
           user: { ...options.user, id: fromBase64url(options.user.id) },
-          excludeCredentials: options.excludeCredentials.map((item) => ({
-            type: item.type,
-            id: fromBase64url(item.id),
-          })),
         },
       });
       const block = credentialBlock(

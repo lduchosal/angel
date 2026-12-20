@@ -4,6 +4,7 @@ T-UI-3).
 
 import copy
 import datetime
+import re
 
 import pytest
 from service_support import (
@@ -21,7 +22,7 @@ from angel_service.journal import Journal
 from angel_service.signature.assertion import b64url_decode, b64url_encode
 from angel_service.state import Status
 from angel_service.storage.records import NewRequest
-from angel_service.web.app import build_human_app
+from angel_service.web.app import STATIC, build_human_app
 from angel_service.web.guard import HEADERS
 
 ORIGIN = "https://approve.example.org"
@@ -359,6 +360,39 @@ def test_r_enr_2_enroll_options(data, write, database, journal_stream, now) -> N
         refused = client.post("/api/enroll/options", json={"user": name})
         assert refused.json()["error"]["code"] == "invalid_request"
     assert database.execute("SELECT count(*) FROM challenges").fetchone() == (0,)
+
+
+def _read_by_script(function: str) -> set[str]:
+    """The fields of ``options`` that a function of angel.js reads."""
+    script = (STATIC / "angel.js").read_text(encoding="utf-8")
+    start = script.index(f"function {function}(")
+    end = re.compile(r"\n(async )?function ").search(script, start).start()
+    return set(re.findall(r"options\.(\w+)", script[start:end]))
+
+
+def test_script_reads_only_what_the_service_sends(client, pending, fx) -> None:
+    data, write, database, journal_stream = (
+        fx.data,
+        fx.write,
+        fx.database,
+        fx.journal_stream,
+    )
+    request = pending()
+    login(client)
+    login_options = client.post("/api/login/options", json={}).json()
+    challenge = client.post(
+        f"/api/requests/{request.id}/challenge",
+        json={"payload_sha256": request.payload_sha256.hex()},
+    ).json()
+    data["approval"]["enrollment_enabled"] = True
+    config = load_config(write(data))
+    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    other = TestClient(
+        app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
+    )
+    enroll = other.post("/api/enroll/options", json={"user": "alice"}).json()
+    assert _read_by_script("getAssertion") <= login_options.keys() & challenge.keys()
+    assert _read_by_script("setupEnroll") <= enroll.keys()
 
 
 def test_r_enr_2_unknown_name_not_revealed(
