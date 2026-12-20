@@ -2,7 +2,6 @@
 name = "angel-cli"
 dynamic = ["version"]
 description = "Local command for agents and operators in an svn meta-repository"
-license = "MIT"
 requires-python = ">=3.12"
 # Seule dépendance d'exécution autorisée (specification-cli.md §2.1).
 dependencies = ["click>=8.1,<9"]
@@ -11,7 +10,7 @@ dependencies = ["click>=8.1,<9"]
 angel = "angel_cli.main:cli"
 
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
