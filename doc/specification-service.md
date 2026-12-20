@@ -1,0 +1,714 @@
+# Spécification d'angel-service
+
+C'est le document principal. Trois autres parties ont leur propre spécification : le [MCP](specification-mcp.md), l'[extension pour code-server](specification-extension.md) et le [CLI](specification-cli.md).
+
+Version 1.0-rc1, 20 décembre 2026. Destiné au développeur.
+
+Les noms d'hôtes, de dépôts et de personnes sont des exemples (`example.org`, `agent-a`, `alice`).
+
+**DOIT**, **NE DOIT PAS** et **PEUT** ont le sens de la RFC 2119. Chaque exigence a un identifiant (`R-RUN-3`), à citer dans les commits, les tests et les PR. En cas de doute ou de contradiction, **poser la question dans une issue avant de coder**. Ne jamais combler seul un vide qui touche à la sécurité.
+
+## 1. But
+
+Des agents IA préparent des modifications de code et d'infrastructure. Deux actions exigent la signature d'un humain, avec une clé FIDO2 (WebAuthn) :
+
+- **merge** : fusionner une branche Subversion dans `trunk` ;
+- **run** : lancer une tâche dans [Semaphore UI](https://semaphoreui.com).
+
+Le système reçoit la demande de l'agent, montre à l'humain l'action exacte, vérifie sa signature, puis exécute avec ses propres secrets. L'agent ne détient jamais ces secrets.
+
+### 1.1 Dans la version 1
+
+Outils `sema_run`, `svn_merge`, `angel_status`, `angel_output`, `angel_cancel` ; page de signature ; page d'enregistrement d'une clé ; journal d'audit.
+
+### 1.2 Hors version 1
+
+Publication d'un wiki, clôture de tâches, notifications par e-mail ou messagerie, page intégrée dans une iframe, plusieurs signataires pour une demande, git, arrêt d'une tâche à la demande de l'agent. NE PAS les préparer dans le code.
+
+## 2. Menaces
+
+L'attaquant principal est **l'agent lui-même**, trompé ou défaillant. Il a un shell sur la machine où tourne le service, sous un autre compte système, sans droits root.
+
+| L'attaquant peut | L'attaquant ne peut pas (hypothèse) |
+|---|---|
+| appeler le MCP avec n'importe quelles données | devenir root ni lire les fichiers du service |
+| écrire n'importe quoi dans sa branche | écrire dans `trunk` |
+| ouvrir des ports locaux, saturer les appels | modifier le proxy HTTPS |
+| faire afficher un texte trompeur | utiliser la clé FIDO2 d'un humain |
+| compromettre le processus MCP | compromettre le processus du service |
+
+Trois propriétés DOIVENT tenir, même si le MCP est compromis :
+
+- **P1.** Aucune action sans signature valide, faite pour cette action exacte.
+- **P2.** Une signature produit au plus une exécution.
+- **P3.** Ce qui est exécuté est ce qui a été affiché.
+
+En cas d'incertitude, le système s'arrête et demande un humain. Il ne réessaie jamais une action qui a pu partir.
+
+## 3. Architecture
+
+```text
+agent ──HTTP, jeton──▶ angel-mcp ──agent.sock──▶ angel-service ──▶ svn
+                       127.0.0.1                  │     ▲     └──▶ Semaphore
+                                                  │     │
+                                              SQLite   human.sock
+                                                        ▲
+navigateur ──HTTPS──▶ proxy nginx ──────────────────────┘
+```
+
+- **R-ARC-1.** Deux programmes, deux comptes système : `angel-mcp` et `angel-service`. `angel-service` NE DOIT PAS faire confiance à `angel-mcp` : il valide tout ce qu'il reçoit.
+- **R-ARC-2.** `angel-service` écoute sur deux sockets Unix, et sur aucun port TCP. Chaque socket a sa propre application et ses propres routes. Une route humaine appelée sur `agent.sock` répond 404, et inversement.
+- **R-ARC-3.** Les sockets sont créés en mode `0660`, avec le groupe configuré, dans un dossier appartenant au service et non accessible en écriture aux autres.
+- **R-ARC-4.** Un seul processus, une seule instance. Un verrou sur `state_dir` empêche un second démarrage.
+
+### 3.1 Technique
+
+| Sujet | Choix imposé |
+|---|---|
+| Langage | Python ≥ 3.12, typé |
+| Cibles | FreeBSD 15 (production), Linux (CI) |
+| Dépendances d'exécution | `webauthn` 3.x, `starlette`, `uvicorn`, `httpx`, `jinja2` |
+| Stockage | SQLite par `sqlite3`, sans ORM |
+| svn | commande `svn` ≥ 1.14, lancée sans shell |
+| JavaScript | un seul fichier écrit à la main, sans framework ni étape de build |
+
+Toute autre dépendance d'exécution demande un accord préalable : en production, elles viennent des paquets FreeBSD, pas de PyPI.
+
+### 3.2 Arborescence du dépôt
+
+```text
+service/    pyproject.toml  src/angel_service/  tests/
+mcp/        pyproject.toml  src/angel_mcp/      tests/
+extension/  package.json    src/                test/
+cli/        pyproject.toml  src/angel_cli/      tests/
+e2e/        tests de bout en bout
+scripts/    publish.sh      .github/workflows/
+```
+
+## 4. Configuration
+
+Fichiers TOML, lus au démarrage. **R-CFG-1.** Une clé inconnue, manquante ou hors bornes empêche le démarrage, avec un message qui nomme la clé. **R-CFG-2.** Les secrets sont dans des fichiers séparés ; le démarrage échoue si l'un d'eux est lisible par le groupe ou les autres.
+
+```toml
+[server]
+agent_socket = "/var/run/angel-service/agent.sock"
+agent_socket_group = "angelmcp"
+human_socket = "/var/run/angel-service/human.sock"
+human_socket_group = "www"
+state_dir = "/var/db/angel-service"
+
+[approval]
+origin = "https://approve.example.org"
+rp_id = "approve.example.org"
+rp_name = "angel"
+request_ttl_seconds = 1800      # 60 à 86400
+challenge_ttl_seconds = 120     # 30 à 300
+session_ttl_seconds = 28800     # 300 à 86400
+max_pending_per_agent = 20      # 1 à 100
+enrollment_enabled = false
+
+[[users]]
+name = "alice"
+user_handle = "5f1d0c7be2a94c3f8a6b1e0d9c8b7a65"
+
+[[users.credentials]]
+label = "cle principale"
+id = "base64url"
+public_key = "base64url de la cle COSE"
+
+[[agents]]
+name = "agent-a"
+branch_prefix = "branches/agent-a/"
+
+[semaphore]
+url = "https://semaphore.example.org"
+project_id = 1
+token_file = "/usr/local/etc/angel-service/semaphore.token"
+timeout_seconds = 30
+poll_interval_seconds = 2
+max_follow_seconds = 21600
+code_repository = "playbooks"
+denied_templates = []
+
+[svn]
+binary = "/usr/local/bin/svn"
+ssh_command = "/usr/bin/ssh -i /usr/local/etc/angel-service/svn.key -o BatchMode=yes"
+timeout_seconds = 300
+max_diff_bytes = 2097152
+max_changed_files = 2000
+
+[[repositories]]
+name = "playbooks"
+url = "svn+ssh://svn@svn.example.org/playbooks"
+trunk = "trunk"
+```
+
+- **R-CFG-3.** `origin` est en `https`, sans chemin. `rp_id` est **exactement** l'hôte d'`origin`, pas un domaine parent.
+- **R-CFG-4.** Les clés publiques FIDO2 viennent **uniquement** de ce fichier. Aucune route ne permet d'en ajouter.
+- **R-CFG-5.** `code_repository` désigne le dépôt dont Semaphore exécute le `trunk`.
+
+## 5. Demandes
+
+### 5.1 Champs communs
+
+| Champ | Règle |
+|---|---|
+| `id` | UUID version 7, généré par le service |
+| `kind` | `run` ou `merge` |
+| `agent` | nom configuré, fourni par le MCP d'après le jeton |
+| `task` | `^[0-9]{1,10}$`, identifiant de la tâche de l'agent |
+| `reason` | texte libre, 1 à 2000 caractères. **Non vérifié, jamais signé** |
+| `payload` | l'action exacte, figée au dépôt |
+| `payload_sha256` | empreinte du payload canonique |
+| dates | UTC, RFC 3339, à la seconde, suffixe `Z` |
+
+- **R-REQ-1.** Le service construit le payload lui-même, à partir des sources (svn, Semaphore). Il ne recopie jamais une description donnée par l'agent.
+- **R-REQ-2.** Le payload ne change plus après le dépôt. Aucune fonction ne permet de le modifier.
+- **R-REQ-3.** Même agent, même `payload_sha256`, demande encore `pending` : renvoyer la demande existante avec `duplicate: true`.
+- **R-REQ-4.** Au-delà de `max_pending_per_agent`, refuser avec `too_many_pending`.
+
+### 5.2 Forme canonique
+
+**R-CAN-1.** JSON en UTF-8, clés triées, sans espace, caractères non ASCII non échappés. En Python :
+
+```python
+json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+```
+
+**R-CAN-2.** Clés en ASCII. Entiers entre −(2⁵³−1) et 2⁵³−1. Nombres à virgule refusés. **R-CAN-3.** Les octets canoniques sont stockés tels quels ; l'affichage et l'exécution les relisent, jamais une autre copie. **R-CAN-4.** L'annexe A donne un vecteur de test à reproduire à l'octet près.
+
+### 5.3 États
+
+```text
+pending ──signature──▶ approved ──▶ running ──▶ done
+   │                      │            ├──────▶ failed
+   │                      │            └──────▶ unknown
+   ├─▶ rejected           ├─▶ stale
+   ├─▶ cancelled          └─▶ failed
+   ├─▶ expired
+   └─▶ stale
+```
+
+| De | Vers | Déclencheur |
+|---|---|---|
+| `pending` | `approved` | signature valide |
+| `pending` | `rejected` | refus par l'humain |
+| `pending` | `cancelled` | annulation par l'agent auteur |
+| `pending` | `expired` | `request_ttl_seconds` écoulé |
+| `pending` | `stale` | changement constaté à l'ouverture de la page ou à la signature |
+| `approved` | `stale` | changement constaté juste avant l'exécution |
+| `approved` | `failed` | contrôle préalable impossible (source injoignable) |
+| `approved` | `running` | contrôles passés, exécution engagée |
+| `running` | `done` | succès confirmé |
+| `running` | `failed` | échec confirmé |
+| `running` | `unknown` | résultat impossible à établir |
+
+- **R-STA-1.** Toute autre transition est interdite. `rejected`, `cancelled`, `expired`, `stale`, `done`, `failed` et `unknown` sont définitifs.
+- **R-STA-2.** Chaque transition est une transaction SQLite conditionnée par l'état de départ (`UPDATE ... WHERE id = ? AND status = ?`). Si aucune ligne n'est modifiée, l'opération est abandonnée.
+- **R-STA-3.** L'expiration est vérifiée dans la transaction de signature, pas seulement par une tâche de fond.
+- **R-STA-4.** `unknown` affiche à l'humain ce qui a été tenté et comment le vérifier.
+
+## 6. Run
+
+### 6.1 Entrée
+
+| Champ | Type | Règle |
+|---|---|---|
+| `template` | chaîne | nom exact, sensible à la casse ; exactement un résultat |
+| `limit` | liste | 0 à 50 ; chaque entrée : `^[!&]?[A-Za-z0-9*][A-Za-z0-9_.*-]{0,127}$` |
+| `tags`, `skip_tags` | liste | 0 à 50 ; chaque entrée : `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$` |
+| `check`, `diff` | booléen | défaut `false` |
+| `extra_vars` | objet | voir R-RUN-2 |
+
+- **R-RUN-1.** Champ inconnu : refus. En particulier `playbook`, `inventory`, `arguments`, `debug`.
+- **R-RUN-2.** `extra_vars` : 50 clés au plus, 5 niveaux, 16 Kio en forme canonique ; clés de premier niveau `^[A-Za-z_][A-Za-z0-9_]{0,63}$`. **Refuser** une clé de premier niveau commençant par `ansible_`, et toute chaîne contenant `{{`, `{%` ou `{#`, à tous les niveaux, clés comprises. Ces formes permettent d'exécuter du code ou de changer la connexion.
+- **R-RUN-3.** Un template listé dans `denied_templates` est refusé.
+- **R-RUN-4.** Si un paramètre est demandé alors que le template ne l'autorise pas (`task_params.allow_override_limit`, `allow_override_tags`, `allow_override_skip_tags`), refuser avec `override_not_allowed`. Semaphore pourrait sinon l'ignorer en silence et lancer la tâche sur tout l'inventaire.
+
+### 6.2 Payload
+
+```json
+{
+  "version": 1,
+  "kind": "run",
+  "agent": "agent-a",
+  "task": "1400",
+  "project_id": 1,
+  "template": {
+    "id": 42,
+    "name": "deploy-web",
+    "app": "ansible",
+    "playbook": "deploy-web.yml",
+    "arguments": "[]",
+    "inventory_id": 3,
+    "repository_id": 4,
+    "environment_id": 5,
+    "environment_ids": [5],
+    "allow_override_args_in_task": false
+  },
+  "params": {
+    "check": true,
+    "diff": true,
+    "limit": ["web1.example.org"],
+    "skip_tags": [],
+    "tags": []
+  },
+  "extra_vars": {"motd": "été"},
+  "code": {"repo": "playbooks", "revision": 1200}
+}
+```
+
+`code.revision` est la dernière révision modifiée de `trunk` dans `code_repository`.
+
+### 6.3 Exécution
+
+1. Relire le template et `code.revision`. Reconstruire le payload. S'il diffère du payload signé : `stale`.
+2. Dans une transaction : passer à `running` et enregistrer `dispatched_at`. **Avant** l'appel.
+3. `POST /api/project/{project_id}/tasks`, en-tête `Authorization: Bearer <jeton>` :
+
+```json
+{
+  "template_id": 42,
+  "message": "angel 018f3c1e-7b2a-7c4d-9e5f-0123456789ab",
+  "environment": "{\"motd\":\"été\"}",
+  "params": {"limit": ["web1.example.org"], "dry_run": true, "diff": true}
+}
+```
+
+4. Enregistrer le numéro de tâche reçu.
+5. Relire la tâche et comparer `template_id` et `params` avec la demande. En cas d'écart : `POST .../tasks/{id}/stop`, puis `failed` avec `params_mismatch`.
+6. Suivre l'état toutes les `poll_interval_seconds` jusqu'à `success` (→ `done`), `error` ou `stopped` (→ `failed`).
+
+- **R-RUN-5.** Les options vont dans `params`. Au premier niveau, Semaphore les ignore sans erreur.
+- **R-RUN-6.** Omettre les listes vides, les booléens faux et `environment` si `extra_vars` est vide.
+- **R-RUN-7.** Le `POST` est envoyé **une seule fois**. Aucun réessai automatique, y compris dans la bibliothèque HTTP. Les `GET` peuvent être réessayés.
+- **R-RUN-8.** Délai dépassé ou connexion coupée pendant le `POST` : appliquer la recherche de la section 8, sans renvoyer.
+- **R-RUN-9.** Une réponse 4xx au `POST` signifie que rien n'est parti : `failed`. Une réponse 5xx est ambiguë : section 8.
+- **R-RUN-10.** À la fin, si `commit_hash` de la tâche est numérique et différent de `code.revision`, ajouter l'avertissement `revision_mismatch` au résultat, visible par l'humain et l'agent.
+- **R-RUN-11.** Suivi plus long que `max_follow_seconds` : `unknown`.
+
+## 7. Merge
+
+### 7.1 Entrée
+
+| Champ | Règle |
+|---|---|
+| `message` | 1 à 500 caractères, sans caractère de contrôle ; aucune ligne ne commence par `Angel-` |
+| `merges` | 1 à 10 éléments `{repo, revision}`, dépôts distincts, dans l'ordre d'exécution |
+
+- **R-MRG-1.** La branche n'est **pas** fournie : c'est `branch_prefix` de l'agent suivi de `task`. Un agent ne peut donc pas fusionner la branche d'un autre.
+- **R-MRG-2.** `revision` DOIT être la dernière révision modifiée de la branche. Sinon `branch_moved`.
+
+### 7.2 Préparation
+
+Pour chaque dépôt, avec `B` la révision de la branche et `T` la dernière révision modifiée de `trunk` :
+
+```text
+svn checkout --ignore-externals -r T  URL/trunk  DOSSIER
+cd DOSSIER
+svn merge    --accept postpone        URL/BRANCHE@B  .
+svn status   --ignore-externals --xml .
+svn diff     --internal-diff          .
+```
+
+- **R-MRG-3.** Options communes : `--non-interactive`, `--config-dir` propre au service. Environnement minimal : `PATH`, `HOME`, `LC_ALL=C.UTF-8`, `SVN_SSH`. Arguments passés en liste, jamais par un shell.
+- **R-MRG-4.** Merge, status et diff sont exécutés **depuis** le dossier, sur `.` (répertoire courant du processus, pas de `cd` par un shell), pour que le résultat ne contienne pas de chemin local.
+- **R-MRG-5.** Conflit de texte, de propriété ou d'arborescence : refus avec `merge_conflict` et la liste des chemins. Le service ne résout jamais un conflit.
+- **R-MRG-6.** Aucun changement autre que `svn:mergeinfo` : refus avec `nothing_to_merge`.
+- **R-MRG-7.** Diff plus grand que `max_diff_bytes`, ou plus de `max_changed_files` : refus avec `diff_too_large`. **Ne jamais tronquer un diff à signer.**
+- **R-MRG-8.** Un dossier de travail peut être réutilisé après `svn revert -R --remove-added`, `svn cleanup --remove-unversioned --remove-ignored` et mise à jour à `T`. Un verrou par dépôt interdit deux usages simultanés.
+
+### 7.3 Payload
+
+```json
+{
+  "version": 1,
+  "kind": "merge",
+  "agent": "agent-a",
+  "task": "1400",
+  "message": "web: corrige le modèle de vhost",
+  "merges": [
+    {
+      "repo": "playbooks",
+      "branch": "branches/agent-a/1400",
+      "branch_revision": 1204,
+      "trunk_revision": 1200,
+      "diff_sha256": "64 caractères hexadécimaux",
+      "files": [
+        {
+          "path": "roles/web/vhost.conf",
+          "action": "modified",
+          "properties_changed": false,
+          "binary": false,
+          "copied_from": null,
+          "sha256": "64 caractères hexadécimaux"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **R-MRG-9.** `files` liste **tous** les chemins touchés, triés par octets UTF-8. `action` : `added`, `modified`, `deleted`, `replaced`, ou `property` si seules les propriétés changent. `sha256` est celui du contenu après merge, `null` pour un dossier ou une suppression.
+- **R-MRG-10.** Cette liste est indispensable : `svn diff` ne montre pas le contenu d'un fichier binaire. Deux binaires différents donnent le même diff.
+
+### 7.4 Exécution
+
+1. Pour **tous** les dépôts, refaire la préparation. Si un payload reconstruit diffère : `stale`, rien n'est committé.
+2. Passer à `running` et enregistrer `dispatched_at`.
+3. Dépôt par dépôt, dans l'ordre : enregistrer le début du commit, puis `svn commit --file MESSAGE --encoding UTF-8`.
+4. Lire la révision créée avec `svn log`, pas dans la sortie du commit.
+
+Message de commit :
+
+```text
+web: corrige le modèle de vhost
+
+Angel-Request: 018f3c1e-7b2a-7c4d-9e5f-0123456789ab
+Angel-Agent: agent-a
+Angel-Task: 1400
+Angel-Source: branches/agent-a/1400@1204
+Angel-Approved-By: alice
+```
+
+- **R-MRG-11.** Commit refusé parce que `trunk` a changé (`E155011`, `E160028`) : `failed` avec `trunk_moved`. Pas de mise à jour suivie d'un nouvel essai : le résultat n'aurait pas été signé.
+- **R-MRG-12.** Au premier échec, s'arrêter. Le résultat liste chaque dépôt : `committed` avec sa révision, `failed`, ou `not_attempted`. Aucun retour arrière automatique.
+- **R-MRG-13.** Le service ne supprime jamais la branche.
+
+## 8. Arrêts et reprises
+
+**R-REC-1.** Au démarrage, avant d'ouvrir les sockets, traiter chaque demande non terminée :
+
+| Situation | Action |
+|---|---|
+| `pending` expirée | `expired` |
+| `approved`, signée depuis 300 s au plus | reprendre à l'étape 1 de l'exécution |
+| `approved`, signée depuis plus longtemps | `failed` avec `interrupted` |
+| run `running` avec numéro de tâche | reprendre le suivi |
+| run `running` sans numéro de tâche | rechercher la tâche |
+| merge `running` | rechercher chaque commit commencé |
+
+**R-REC-2. Recherche d'une tâche.** Parmi les tâches récentes de Semaphore : même `template_id`, `user_id` du compte du service, créée au plus tôt 5 s avant `dispatched_at`, et dont les `params` correspondent. Si le champ `message` est renvoyé, il DOIT correspondre aussi. Une seule tâche trouvée : la suivre. Zéro ou plusieurs, après 60 s d'essais : `unknown`.
+
+**R-REC-3. Recherche d'un commit.** Dans `svn log` de `trunk`, de `trunk_revision + 1` à `HEAD`, chercher la ligne `Angel-Request: <id>`. Trouvée : `committed`. Absente après 60 s d'essais : `unknown`. Les dépôts suivants restent `not_attempted`.
+
+**R-REC-4.** Une action qui a pu partir n'est **jamais** relancée. **R-REC-5.** Sur `SIGTERM`, refuser les nouvelles demandes, laisser finir un commit en cours pendant 30 s au plus, puis s'arrêter. Le suivi d'un run est simplement interrompu.
+
+## 9. Signature WebAuthn
+
+### 9.1 Challenge
+
+**R-SIG-1.** Le challenge est lié à la demande :
+
+```text
+challenge = SHA-256( "angel-approval-v1" || 0x00 || id || payload_sha256 || nonce )
+```
+
+`id` : les 16 octets de l'UUID. `payload_sha256` : 32 octets bruts. `nonce` : 32 octets aléatoires (`secrets.token_bytes`). Vecteur en annexe A.
+
+- **R-SIG-2.** Un challenge vaut pour une demande, un utilisateur et une session. Il expire après `challenge_ttl_seconds` et disparaît à la première tentative, réussie ou non.
+- **R-SIG-3.** La page envoie le `payload_sha256` qu'elle affiche pour obtenir un challenge. S'il ne correspond pas, refus.
+- **R-SIG-4.** Options : `rpId` configuré, `userVerification: "required"`, `allowCredentials` limité aux clés de l'utilisateur connecté, `timeout` égal à la durée du challenge.
+
+### 9.2 Vérification
+
+**R-SIG-5.** Toutes ces conditions, sinon refus. La demande reste `pending` :
+
+1. le challenge existe, n'a pas expiré et appartient à cette demande, cet utilisateur et cette session ;
+2. la clé est configurée pour cet utilisateur ;
+3. `clientDataJSON.type` vaut `webauthn.get` ;
+4. `clientDataJSON.challenge` est égal au challenge, comparé en temps constant ;
+5. `clientDataJSON.origin` est exactement `origin` ;
+6. `clientDataJSON.crossOrigin` est absent ou `false`, et `topOrigin` est absent ;
+7. `rpIdHash` est égal à SHA-256 de `rp_id` ;
+8. les indicateurs UP (présence) **et** UV (vérification de l'utilisateur) sont à 1 ;
+9. l'algorithme est ES256 (−7) ou EdDSA (−8) ;
+10. la signature est valide ;
+11. si le compteur reçu ou stocké n'est pas nul, le compteur reçu est strictement supérieur ;
+12. la demande est `pending`, non expirée, et son payload a la même empreinte.
+
+**R-SIG-6.** La consommation du challenge, la mise à jour du compteur, l'enregistrement de la preuve et le passage à `approved` sont dans **une seule** transaction.
+
+**R-SIG-7.** Conserver de quoi revérifier plus tard : identifiant de clé, clé publique, `authenticatorData`, `clientDataJSON`, signature, nonce, payload.
+
+**R-SIG-8.** Le point 6 DOIT être vérifié par notre code si la bibliothèque ne le fait pas.
+
+### 9.3 Connexion
+
+La page montre du code interne : sa lecture exige une connexion par la même clé.
+
+- **R-SES-1.** Challenge de connexion : `SHA-256("angel-login-v1" || 0x00 || nonce)`. Une signature de connexion ne peut donc jamais servir d'approbation.
+- **R-SES-2.** Une session permet de **lire** et de **refuser**. Approuver demande toujours une nouvelle signature.
+- **R-SES-3.** Cookie `__Host-angel_session` : 32 octets aléatoires, `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`. Seule son empreinte SHA-256 est stockée.
+- **R-SES-4.** Toute requête `POST` humaine exige `Content-Type: application/json` et un en-tête `Origin` égal à `origin`.
+- **R-SES-5.** Plus de 10 échecs de signature en 60 s, tous utilisateurs confondus : réponse 429 pendant 60 s.
+
+### 9.4 Enregistrement d'une clé
+
+- **R-ENR-1.** `/enroll` n'existe que si `enrollment_enabled = true`, sinon 404.
+- **R-ENR-2.** La page crée une clé avec `attestation: "none"`, `userVerification: "required"`, algorithmes −7 et −8, puis affiche le bloc TOML à copier. Le service **n'enregistre rien**.
+- **R-ENR-3.** La page indique si la clé est synchronisable (indicateur BE), par exemple par un trousseau en ligne.
+
+## 10. API du service
+
+JSON en UTF-8. Corps limité à 64 Kio. Erreur :
+
+```json
+{"error": {"code": "merge_conflict", "message": "Conflit dans 1 fichier", "details": {"paths": ["roles/web/vhost.conf"]}}}
+```
+
+### 10.1 Sur `agent.sock`
+
+| Route | Effet | Réponse |
+|---|---|---|
+| `POST /v1/requests` | déposer | 201, ou 200 si `duplicate` |
+| `GET /v1/requests?agent=A` | liste des demandes de l'agent | 200 |
+| `GET /v1/requests/{id}?agent=A&wait=S` | état ; attend un changement jusqu'à `S` secondes (0 à 50) | 200 |
+| `GET /v1/requests/{id}/output?agent=A&offset=N` | journal de la tâche | 200 |
+| `POST /v1/requests/{id}/cancel` | annuler, corps `{"agent": "agent-a"}` | 200, 409 si plus `pending` |
+| `GET /v1/health` | santé | 200 ou 503 |
+
+Dépôt :
+
+```json
+{
+  "kind": "run",
+  "agent": "agent-a",
+  "task": "1400",
+  "reason": "Vérifier le nouveau vhost avant de l'appliquer",
+  "run": {"template": "deploy-web", "limit": ["web1.example.org"], "check": true, "diff": true}
+}
+```
+
+Pour un merge, `kind` vaut `merge` et `run` est remplacé par `"merge": {"message": "...", "merges": [{"repo": "playbooks", "revision": 1204}]}`.
+
+État :
+
+```json
+{
+  "id": "018f3c1e-7b2a-7c4d-9e5f-0123456789ab",
+  "kind": "run",
+  "task": "1400",
+  "summary": "deploy-web, web1.example.org, simulation",
+  "status": "done",
+  "duplicate": false,
+  "url": "https://approve.example.org/requests/018f3c1e-7b2a-7c4d-9e5f-0123456789ab",
+  "created_at": "2026-01-15T10:00:00Z",
+  "expires_at": "2026-01-15T10:30:00Z",
+  "approved_by": "alice",
+  "result": {"task_id": 7712, "semaphore_status": "success", "warnings": []},
+  "error": null
+}
+```
+
+- **R-API-1.** Un agent ne voit que ses demandes. Celle d'un autre répond 404, comme une demande inexistante.
+- **R-API-2.** `output` renvoie `{"text", "next_offset", "complete"}`, 64 Kio au plus par appel, séquences ANSI retirées.
+- **R-API-3.** `summary` est construit par le service à partir du payload, jamais à partir de `reason` : 200 caractères au plus, sans saut de ligne, caractères de R-UI-3 remplacés.
+- **R-API-4.** La liste répond `{"requests": [état, ...]}` : toutes les demandes non terminées, puis les 50 dernières terminées, les plus récentes en tête.
+
+### 10.2 Sur `human.sock`
+
+| Route | Effet | Session |
+|---|---|---|
+| `GET /login`, `POST /api/login/options`, `POST /api/login` | connexion | non |
+| `POST /api/logout` | déconnexion | oui |
+| `GET /` | liste | oui |
+| `GET /requests/{id}` | détail | oui |
+| `POST /api/requests/{id}/challenge` | obtenir un challenge, corps `{"payload_sha256": "..."}` | oui |
+| `POST /api/requests/{id}/approve` | envoyer la signature | oui |
+| `POST /api/requests/{id}/reject` | refuser, commentaire facultatif de 500 caractères | oui |
+| `GET /enroll`, `POST /api/enroll/options` | enregistrement | non |
+| `GET /static/{fichier}` | CSS et JavaScript | non |
+
+### 10.3 Codes d'erreur
+
+| HTTP | Codes |
+|---|---|
+| 400 | `invalid_request`, `invalid_extra_vars` |
+| 401 | `not_authenticated`, `signature_invalid` |
+| 403 | `origin_invalid`, `unknown_agent`, `template_denied` |
+| 404 | `not_found`, `template_not_found`, `repository_not_found`, `branch_not_found` |
+| 409 | `branch_moved`, `not_pending`, `payload_mismatch`, `merge_conflict`, `nothing_to_merge`, `override_not_allowed`, `template_ambiguous` |
+| 413 | `body_too_large`, `diff_too_large` |
+| 429 | `too_many_pending`, `too_many_attempts` |
+| 502 | `svn_error`, `semaphore_error` |
+
+**R-API-5.** Un message d'erreur ne contient ni secret, ni chemin local, ni trace Python.
+
+## 11. Page de signature
+
+Interface en français, utilisable sur ordinateur et sur téléphone.
+
+### 11.1 Liste
+
+Demandes `pending` d'abord, la plus ancienne en tête, puis les 100 dernières terminées. Colonnes : type, agent, tâche, résumé, état, temps restant. Mise à jour toutes les 5 s.
+
+### 11.2 Détail d'un run, dans cet ordre
+
+1. Phrase de résumé : « Exécuter **deploy-web** sur **web1.example.org** en **simulation** ».
+2. Cible. Sans `limit`, ou si `limit` contient `all` ou `*` : encadré d'alerte « **Tout l'inventaire** ».
+3. Mode : « Simulation » ou « **Modification réelle** ».
+4. Tags, variables, playbook, révision du code.
+5. Agent, tâche, dates.
+6. Motif, sous le titre « Texte de l'agent, non vérifié ».
+7. Boutons « Refuser » et « Signer et exécuter ».
+
+### 11.3 Détail d'un merge, dans cet ordre
+
+1. Phrase de résumé : « Fusionner **1 branche** dans **playbooks** : 3 fichiers modifiés, 1 ajouté ».
+2. Points d'attention : fichiers binaires avec taille et empreinte, suppressions, propriétés `svn:externals`, `svn:executable` et `svn:special`, caractères invisibles.
+3. Par dépôt : révisions, liste des fichiers, diff complet. `svn:mergeinfo` est replié, mais consultable.
+4. Message de commit, agent, tâche, motif, boutons, comme pour un run.
+
+### 11.4 Règles d'affichage
+
+- **R-UI-1.** Tout ce qui est affiché comme action vient du payload stocké et du diff dont l'empreinte est dans le payload.
+- **R-UI-2.** Toute donnée est affichée comme du texte. Pas de Markdown, pas de lien créé à partir d'une donnée. En JavaScript : `textContent`, jamais `innerHTML`.
+- **R-UI-3.** Les caractères de contrôle (sauf tabulation et saut de ligne), bidirectionnels ou invisibles (U+200B à U+200F, U+202A à U+202E, U+2060 à U+2069, U+FEFF) sont remplacés par leur code visible, par exemple `⟨U+202E⟩`, et déclenchent une alerte.
+- **R-UI-4.** Un diff n'est jamais abrégé sans le dire. Une partie repliée indique son nombre de lignes.
+- **R-UI-5.** « Signer » est inactif tant que la page n'est pas entièrement chargée, et dès que la demande n'est plus `pending`.
+- **R-UI-6.** À l'ouverture du détail, le service refait le contrôle de fraîcheur. S'il échoue : `stale`.
+- **R-UI-7.** Aucune ressource externe : ni police, ni script, ni image.
+
+**R-UI-8.** En-têtes sur toutes les réponses de `human.sock` :
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cache-Control: no-store
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: publickey-credentials-get=(self), publickey-credentials-create=(self)
+```
+
+## 12. Stockage et journal
+
+- **R-DB-1.** SQLite dans `state_dir`, mode `0600`, `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON`.
+- **R-DB-2.** Tables `requests`, `approvals`, `challenges`, `sessions`, `credential_counters`, `events`. Schéma versionné par `PRAGMA user_version`. Une base plus récente que le programme empêche le démarrage.
+- **R-DB-3.** Demandes, approbations et événements ne sont jamais supprimés. Challenges et sessions expirés le sont.
+- **R-LOG-1.** Journal sur la sortie standard, une ligne JSON par événement : `ts`, `level`, `event`, `request_id`, `agent`, `user`, `details`.
+- **R-LOG-2.** Événements obligatoires : `service.started`, `service.stopped`, `request.created`, `request.refused`, `request.state_changed`, `approval.verified`, `approval.refused` (avec la raison), `login.succeeded`, `login.failed`, `execution.dispatched`, `execution.finished`, `recovery.action`.
+- **R-LOG-3.** Jamais dans le journal : jetons, cookies, contenu des diffs, valeurs d'`extra_vars`.
+
+## 13. Exploitation
+
+- **R-OPS-1.** `angel-service --config FICHIER`, au premier plan. `--check-config` valide et sort. `--version` affiche la version.
+- **R-OPS-2.** Codes de sortie : 0 arrêt normal, 2 configuration invalide, 3 verrou déjà pris, 1 autre erreur.
+- **R-OPS-3.** `/v1/health` vérifie la base en écriture. Il donne la version du service et l'état de svn et de Semaphore, testés au plus une fois par minute, sans passer à 503 s'ils sont en panne.
+- **R-OPS-4.** Aucune mise à jour automatique, aucune télémétrie, aucune connexion autre que svn et Semaphore.
+- **R-OPS-5.** TLS toujours vérifié. Aucune option pour le désactiver.
+
+## 14. Qualité
+
+Même niveau que [kenboard](https://github.com/lduchosal/kenboard). Les contrôles, les seuils et la méthode sont dans [quality.md](quality.md), qui fait partie de cette spécification.
+
+- **R-QUA-1.** `./scripts/publish.sh --quality` lance tous les contrôles de quality.md et s'arrête au premier échec. Tous ses seuils sont bloquants.
+- **R-QUA-2.** Un niveau atteint ne redescend pas. Aucun seuil ni aucune exception n'est modifié sans accord du commanditaire.
+- **R-QUA-3.** Chaque `noqa` ou `type: ignore` porte sa raison.
+- **R-QUA-4.** GitHub Actions lance les contrôles sur chaque PR, avec Python 3.12 et 3.13 sous Linux, et les tests sous FreeBSD.
+- **R-QUA-5.** Actions tierces fixées par empreinte de commit. Jeton en lecture seule par défaut. Pas de `pull_request_target`.
+- **R-QUA-6.** Release créée à partir d'une étiquette posée par un humain. Elle contient un wheel par programme, le `.vsix` de l'extension, `SHA256SUMS` et une attestation de provenance. Aucune publication planifiée.
+
+## 15. Tests obligatoires
+
+Le nom de chaque test contient son identifiant. Utiliser de **vrais** dépôts svn temporaires avec `svnserve` et des droits par chemin, un faux serveur Semaphore qui reproduit l'annexe B, et l'authentificateur virtuel de Chromium pour les tests de bout en bout.
+
+| Id | Cas | Attendu |
+|---|---|---|
+| T-SIG-1 | signature renvoyée deux fois | seconde refusée, une seule exécution |
+| T-SIG-2 | signature de la demande A envoyée pour B | refus |
+| T-SIG-3 | signature de connexion envoyée comme approbation | refus |
+| T-SIG-4 | origine différente, `crossOrigin: true`, `topOrigin` présent | refus, un test par cas |
+| T-SIG-5 | UV à 0 ; UP à 0 | refus |
+| T-SIG-6 | clé inconnue ; clé d'un autre utilisateur ; clé retirée de la configuration | refus |
+| T-SIG-7 | compteur égal ou inférieur | refus |
+| T-SIG-8 | challenge expiré ; demande expirée entre challenge et signature | refus |
+| T-SIG-9 | deux approbations simultanées | une seule exécution |
+| T-SIG-10 | vecteurs de l'annexe A | valeurs identiques |
+| T-STA-1 | toutes les transitions non prévues | refusées, test exhaustif |
+| T-RUN-1 | template modifié entre dépôt et signature ; `trunk` modifié | `stale`, aucun `POST` |
+| T-RUN-2 | chaque forme interdite d'`extra_vars`, imbriquée | refus |
+| T-RUN-3 | `limit` avec `@fichier`, `~regex`, espace, virgule | refus |
+| T-RUN-4 | `limit` demandé, template qui l'interdit | `override_not_allowed` |
+| T-RUN-5 | tâche créée avec d'autres `params` | arrêt, `params_mismatch` |
+| T-RUN-6 | coupure pendant le `POST`, tâche créée ; non créée | suivie ; `unknown` ; **un seul** `POST` |
+| T-MRG-1 | conflit de texte, de propriété, d'arborescence | `merge_conflict` |
+| T-MRG-2 | branche modifiée après le dépôt ; `trunk` modifié | `stale` |
+| T-MRG-3 | `trunk` modifié entre le contrôle et le commit | `trunk_moved`, rien n'est committé |
+| T-MRG-4 | fichier binaire remplacé par un autre | empreinte différente, `stale` |
+| T-MRG-5 | deux dépôts, échec du second | premier `committed`, second `failed` |
+| T-MRG-6 | noms avec espace, accent, `@`, `-` en tête | traités correctement |
+| T-MRG-7 | ajout de `svn:externals`, de `svn:executable`, d'un lien symbolique | signalés sur la page |
+| T-MRG-8 | second merge de la même branche après correction | seuls les nouveaux changements |
+| T-REC-1 | arrêt brutal (`SIGKILL`) à **chaque** étape de 6.3 et 7.4 | jamais deux exécutions |
+| T-API-1 | chaque route humaine sur `agent.sock`, et inversement | 404 |
+| T-API-2 | agent A lit ou annule une demande de B | 404 |
+| T-API-3 | `POST` humain sans `Origin`, ou avec un autre | 403 |
+| T-UI-1 | `<script>`, HTML et attributs dans motif, chemin, diff, variables | affichés comme du texte |
+| T-UI-2 | caractères bidirectionnels et invisibles | visibles, avec alerte |
+| T-UI-3 | en-têtes de R-UI-8 sur chaque réponse, erreurs comprises | présents |
+| T-LOG-1 | secrets de test recherchés dans journal, erreurs et réponses | absents |
+| T-E2E-1 | parcours complet run et merge : dépôt, connexion, signature, résultat | `done` |
+
+## 16. Livraison
+
+Une PR par lot, dans cet ordre. Chaque lot passe tous les contrôles.
+
+| Lot | Contenu | Terminé quand |
+|---|---|---|
+| 0 | vérifications de l'annexe C, sans code définitif | réponses écrites dans une issue |
+| 1 | dépôt, CI, contrôles qualité, configuration | un commit fautif est bloqué |
+| 2 | demandes, forme canonique, états, stockage | T-STA-1, T-SIG-10 |
+| 3 | connexion, signature, pages, enregistrement | T-SIG, T-UI |
+| 4 | run et reprise | T-RUN, T-REC-1 pour les runs |
+| 5 | MCP | [specification-mcp.md](specification-mcp.md), T-MCP, T-E2E-1 pour un run. **Première release utilisable** |
+| 6 | merge et reprise | T-MRG, T-REC-1 complet. Version 1.0.0 |
+| 7 | extension | [specification-extension.md](specification-extension.md), section 10. Peut commencer après le lot 5 |
+| CLI-1, CLI-2 | CLI | [specification-cli.md](specification-cli.md), section 10. Peuvent commencer après le lot 1 |
+
+La version 1.0.0 est acceptée si chaque exigence `R-` renvoie à au moins un test dans un tableau du dépôt, si tous les tests de la section 15 et ceux du MCP passent, et si la documentation explique l'installation, la configuration et l'enregistrement d'une clé.
+
+## Annexe A. Vecteurs de test
+
+Payload canonique, 451 octets, sur une seule ligne :
+
+```text
+{"agent":"agent-a","code":{"repo":"playbooks","revision":1200},"extra_vars":{"motd":"été"},"kind":"run","params":{"check":true,"diff":true,"limit":["web1.example.org"],"skip_tags":[],"tags":[]},"project_id":1,"task":"1400","template":{"allow_override_args_in_task":false,"app":"ansible","arguments":"[]","environment_id":5,"environment_ids":[5],"id":42,"inventory_id":3,"name":"deploy-web","playbook":"deploy-web.yml","repository_id":4},"version":1}
+```
+
+| Donnée | Valeur hexadécimale |
+|---|---|
+| `payload_sha256` | `bd10f68c7e27857e4253b9ea1edb8d57a525a24a4a3e6469a8ab831cb7bbcc21` |
+| `id` | `018f3c1e7b2a7c4d9e5f0123456789ab` |
+| `nonce` | `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` |
+| Challenge d'approbation | `6e186872494500f0ff024548a63e6c462e9e4773106227824c12f5960b36b82b` |
+| Challenge de connexion, même nonce | `89ef462a1dbe6dbbbc1b9ee7edd5233dfb9ddec0e5eb1bec8e6e3d915df8af39` |
+
+## Annexe B. Comportements constatés
+
+Constatés le 20 décembre 2026, avec Semaphore 2.21 et Subversion 1.15.
+
+**Semaphore**
+
+- Un template renvoie `id`, `name`, `app`, `playbook`, `arguments` (chaîne), `inventory_id`, `repository_id`, `environment_id`, `environment_ids`, `allow_override_args_in_task` et `task_params`.
+- `task_params` contient `allow_debug`, `allow_override_inventory`, `allow_override_limit`, `allow_override_tags` et `allow_override_skip_tags`.
+- Une tâche renvoie `id`, `template_id`, `status`, `user_id`, `created`, `start`, `end`, `commit_hash` et `params`, par exemple `{"limit": ["web1"]}`.
+- États non terminaux : `waiting`, `starting`, `waiting_confirmation`, `confirmed`, `rejected`, `running`, `stopping`. Terminaux : `success`, `error`, `stopped`.
+- `GET .../tasks/{id}/output` renvoie une liste de `{id, task_id, time, output, stage_id}`.
+
+**Subversion**
+
+- Deux préparations indépendantes du même merge donnent un diff identique à l'octet près, même si le dépôt a avancé ailleurs, et aussi après réutilisation du dossier.
+- Un fichier binaire modifié n'apparaît que par « Cannot display: file marked as a binary type ».
+- Si un autre commit a touché `trunk` après la préparation, même sur un autre fichier, le commit du merge est refusé (`E155011`, `E160028`), car il modifie `svn:mergeinfo` à la racine.
+
+## Annexe C. À vérifier au lot 0
+
+1. Le champ `message` envoyé à la création d'une tâche est-il conservé et renvoyé par l'API ? Sinon, R-REC-2 s'appuie sur les autres critères.
+2. Le rôle *Task Runner* suffit-il pour lire les templates, lancer, suivre et arrêter une tâche ?
+3. Un paramètre interdit par `task_params` est-il ignoré ou refusé par Semaphore ?
+4. La bibliothèque `webauthn` expose-t-elle `crossOrigin` et `topOrigin` ? Sinon, les lire dans `clientDataJSON`.
+5. Deux serveurs `uvicorn` sur deux sockets Unix fonctionnent-ils dans un même processus, avec un arrêt propre ?
+6. La suite de tests complète passe-t-elle sous FreeBSD 15 avec les paquets du système ?
