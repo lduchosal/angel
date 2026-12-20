@@ -19,13 +19,15 @@ def refused(data: dict[str, Any], write: Write) -> str:
     return str(error.value)
 
 
-def test_r_cfg_1_valid_example_loads(config_file: Path, group: str) -> None:
+def test_r_cfg_1_valid_example_loads(
+    config_file: Path, group: str, state_dir: Path
+) -> None:
     config = load_config(config_file)
     assert isinstance(config, Config)
     assert config.server.agent_socket == Path("/var/run/angel-service/agent.sock")
     assert config.server.agent_socket_group == group
     assert config.server.human_socket_group == group
-    assert config.server.state_dir == Path("/var/db/angel-service")
+    assert config.server.state_dir == state_dir
     approval = config.approval
     assert (approval.origin, approval.rp_id) == (
         "https://approve.example.org",

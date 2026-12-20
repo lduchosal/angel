@@ -1,13 +1,24 @@
 """Shared fixtures: a valid configuration that each test alters in one place."""
 
+import datetime
+import functools
 import grp
+import io
 import os
-from collections.abc import Callable
+import sqlite3
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 import tomli_w
+
+from angel_service.clock import stamp
+from angel_service.journal import Journal
+from angel_service.state import Status
+from angel_service.storage.database import open_database, transaction
+from angel_service.storage.records import NewRequest, Request
+from angel_service.storage.requests import RequestStore
 
 Data = dict[str, Any]
 
@@ -33,7 +44,15 @@ def secrets(tmp_path: Path) -> dict[str, Path]:
 
 
 @pytest.fixture
-def data(group: str, secrets: dict[str, Path]) -> Data:
+def state_dir(tmp_path: Path) -> Path:
+    """An empty state directory, private to the service."""
+    path = tmp_path / "state"
+    path.mkdir(mode=0o700)
+    return path
+
+
+@pytest.fixture
+def data(group: str, secrets: dict[str, Path], state_dir: Path) -> Data:
     """A valid configuration, as the example of the specification."""
     return {
         "server": {
@@ -41,7 +60,7 @@ def data(group: str, secrets: dict[str, Path]) -> Data:
             "agent_socket_group": group,
             "human_socket": "/var/run/angel-service/human.sock",
             "human_socket_group": group,
-            "state_dir": "/var/db/angel-service",
+            "state_dir": str(state_dir),
         },
         "approval": {
             "origin": "https://approve.example.org",
@@ -108,3 +127,129 @@ def write(tmp_path: Path) -> Callable[[Data], Path]:
 def config_file(data: Data, write: Callable[[Data], Path]) -> Path:
     """The valid configuration, written to a file."""
     return write(data)
+
+
+NOW = datetime.datetime(2026, 1, 15, 10, 0, 0, tzinfo=datetime.UTC)
+TTL = datetime.timedelta(seconds=1800)
+
+
+@pytest.fixture
+def database(state_dir: Path) -> Iterator[sqlite3.Connection]:
+    """A new database, closed after the test."""
+    connection = open_database(state_dir)
+    yield connection
+    connection.close()
+
+
+@pytest.fixture
+def journal_stream() -> io.StringIO:
+    """Where the journal of the store is written."""
+    return io.StringIO()
+
+
+@pytest.fixture
+def store(database: sqlite3.Connection, journal_stream: io.StringIO) -> RequestStore:
+    """A request store: 30 minutes per request, 3 open requests per agent."""
+    return RequestStore(
+        database, Journal(journal_stream), request_ttl=TTL, max_pending=3
+    )
+
+
+def _new_request(
+    number: int, agent: str = "agent-a", reason: str = "essai"
+) -> NewRequest:
+    """A run deposit whose submission depends on ``number``."""
+    return NewRequest(
+        kind="run",
+        agent=agent,
+        task=str(number),
+        reason=reason,
+        submission={"kind": "run", "task": str(number), "run": {"template": "t"}},
+    )
+
+
+def _approve(database: sqlite3.Connection, request: Request) -> None:
+    """Record an approval and move a pending request to approved, in SQL."""
+    with transaction(database):
+        database.execute(
+            "INSERT INTO approvals (request_id, user, credential_id, public_key,"
+            " authenticator_data, client_data_json, signature, nonce,"
+            " payload_sha256, approved_at)"
+            " VALUES (?, 'alice', 'AQIDBA', x'00', x'00', x'00', x'00', ?, ?, ?)",
+            (request.id, bytes(32), request.payload_sha256, stamp(NOW)),
+        )
+        database.execute(
+            "UPDATE requests SET status = 'approved' WHERE id = ?", (request.id,)
+        )
+
+
+# How to bring a new request to each state, from preparing.
+_PATHS: dict[Status, list[Status]] = {
+    Status.PREPARING: [],
+    Status.PENDING: [Status.PENDING],
+    Status.REFUSED: [Status.REFUSED],
+    Status.CANCELLED: [Status.CANCELLED],
+    Status.REJECTED: [Status.PENDING, Status.REJECTED],
+    Status.EXPIRED: [Status.PENDING, Status.EXPIRED],
+    Status.STALE: [Status.PENDING, Status.STALE],
+    Status.APPROVED: [Status.PENDING, Status.APPROVED],
+    Status.RUNNING: [Status.PENDING, Status.APPROVED, Status.RUNNING],
+    Status.FAILED: [Status.PENDING, Status.APPROVED, Status.FAILED],
+    Status.DONE: [Status.PENDING, Status.APPROVED, Status.RUNNING, Status.DONE],
+    Status.UNKNOWN: [Status.PENDING, Status.APPROVED, Status.RUNNING, Status.UNKNOWN],
+}
+
+
+def _reach(
+    store: RequestStore, database: sqlite3.Connection, status: Status, number: int
+) -> Request:
+    """Create a request and bring it to ``status`` by allowed transitions."""
+    request = store.create(_new_request(number), NOW).request
+    for step in _PATHS[status]:
+        if step is Status.PENDING:
+            request = store.set_pending(request.id, {"n": number}, NOW)
+        elif step is Status.APPROVED:
+            _approve(database, request)
+        elif step is Status.EXPIRED:
+            request = store.transition(request.id, Status.PENDING, step, NOW + TTL)
+        else:
+            current = store.get(request.id)
+            assert current is not None
+            request = store.transition(request.id, current.status, step, NOW)
+    final = store.get(request.id)
+    assert final is not None
+    assert final.status is status
+    return final
+
+
+Reach = Callable[[Status, int], Request]
+
+
+@pytest.fixture
+def now() -> datetime.datetime:
+    """The time of the tests."""
+    return NOW
+
+
+@pytest.fixture
+def ttl() -> datetime.timedelta:
+    """request_ttl_seconds of the store fixture."""
+    return TTL
+
+
+@pytest.fixture
+def make_request() -> Callable[..., NewRequest]:
+    """Build a run deposit: make_request(number, agent=..., reason=...)."""
+    return _new_request
+
+
+@pytest.fixture
+def approve_request(database: sqlite3.Connection) -> Callable[[Request], None]:
+    """Record an approval of a pending request and move it to approved."""
+    return functools.partial(_approve, database)
+
+
+@pytest.fixture
+def reach(store: RequestStore, database: sqlite3.Connection) -> Reach:
+    """Create a request and bring it to a state: reach(status, number)."""
+    return functools.partial(_reach, store, database)

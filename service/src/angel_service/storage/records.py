@@ -1,0 +1,141 @@
+"""Requests as stored, and the refusals of the store."""
+
+import dataclasses
+
+from angel_service.signature.canonical import load_canonical
+from angel_service.state import Status
+
+SELECT_BY_ID = (
+    "SELECT id, kind, agent, task, reason, status, payload, payload_sha256,"
+    " error_code, error_details, created_at, updated_at, pending_at, expires_at"
+    " FROM requests WHERE id = ?"
+)
+
+
+class StoreError(Exception):
+    """An operation refused by the store, with its code of §10.3."""
+
+    code = "invalid_request"
+
+
+class TooManyPendingError(StoreError):
+    """The agent already has max_pending_per_agent open requests (R-REQ-4)."""
+
+    code = "too_many_pending"
+
+
+class NotPendingError(StoreError):
+    """The request is no longer in the starting state: nothing done (R-STA-2)."""
+
+    code = "not_pending"
+
+
+class DuplicatePendingError(StoreError):
+    """The agent has a pending request with the same payload (R-REQ-3)."""
+
+    code = "not_pending"
+
+    def __init__(self, existing: str) -> None:
+        """Name the existing request.
+
+        Args:
+            existing: its identifier.
+        """
+        super().__init__(f"demande identique en attente : {existing}")
+        self.existing = existing
+
+
+@dataclasses.dataclass(frozen=True)
+class NewRequest:
+    """A deposit, before preparation."""
+
+    kind: str
+    agent: str
+    task: str
+    reason: str
+    submission: dict[str, object]
+
+
+@dataclasses.dataclass(frozen=True)
+class Failure:
+    """Code of §10.4 and its details, for refused, stale or failed."""
+
+    code: str
+    details: dict[str, object] = dataclasses.field(default_factory=dict)
+
+
+@dataclasses.dataclass(frozen=True)
+class Request:
+    """A request as stored."""
+
+    id: str
+    kind: str
+    agent: str
+    task: str
+    reason: str
+    status: Status
+    payload: bytes | None
+    payload_sha256: bytes | None
+    error: Failure | None
+    created_at: str
+    updated_at: str
+    pending_at: str | None
+    expires_at: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class Deposit:
+    """Result of a deposit: the request, and whether it already existed."""
+
+    request: Request
+    duplicate: bool
+
+
+def found(request: Request | None) -> Request:
+    """Return a request read in the same transaction as its write.
+
+    Args:
+        request: the request read.
+
+    Returns:
+        The request.
+
+    Raises:
+        LookupError: it vanished, which the triggers forbid.
+    """
+    if request is None:
+        message = "demande disparue"
+        raise LookupError(message)
+    return request
+
+
+def from_row(row: tuple[object, ...]) -> Request:
+    """Build a request from a row of SELECT_BY_ID.
+
+    Args:
+        row: the row.
+
+    Returns:
+        The request.
+    """
+    rid, kind, agent, task, reason, status, payload, digest, code, details = row[:10]
+    created_at, updated_at, pending_at, expires_at = row[10:]
+    failure = None
+    if isinstance(code, str) and isinstance(details, bytes):
+        loaded = load_canonical(details)
+        failure = Failure(code, loaded if isinstance(loaded, dict) else {})
+    return Request(
+        id=str(rid),
+        kind=str(kind),
+        agent=str(agent),
+        task=str(task),
+        reason=str(reason),
+        status=Status(str(status)),
+        payload=payload if isinstance(payload, bytes) else None,
+        payload_sha256=digest if isinstance(digest, bytes) else None,
+        error=failure,
+        created_at=str(created_at),
+        updated_at=str(updated_at),
+        pending_at=pending_at if isinstance(pending_at, str) else None,
+        expires_at=expires_at if isinstance(expires_at, str) else None,
+    )
