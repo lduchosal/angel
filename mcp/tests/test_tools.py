@@ -46,8 +46,10 @@ async def test_t_mcp_5_exactly_five_tools(mcp) -> None:
         assert tool.annotations.read_only_hint is spec.read_only
         assert tool.annotations.destructive_hint is spec.destructive
     hints = {tool.name: tool.annotations for tool in listed}
-    assert hints["angel_status"].read_only_hint and hints["angel_output"].read_only_hint
-    assert hints["sema_run"].destructive_hint and hints["svn_merge"].destructive_hint
+    assert hints["angel_status"].read_only_hint
+    assert hints["angel_output"].read_only_hint
+    assert hints["sema_run"].destructive_hint
+    assert hints["svn_merge"].destructive_hint
     assert not hints["angel_cancel"].read_only_hint
     assert schemas.SEMA_RUN["required"] == ["task", "reason", "template"]
     assert (
@@ -60,11 +62,13 @@ async def test_t_mcp_5_exactly_five_tools(mcp) -> None:
 async def test_r_mcp_16_instructions(mcp) -> None:
     async with mcp.client() as client:
         text = {t.name: t.description for t in (await client.list_tools()).tools}
-    assert "check" in text["sema_run"] and "tout l'inventaire" in text["sema_run"]
+    assert "check" in text["sema_run"]
+    assert "tout l'inventaire" in text["sema_run"]
     assert "merge_conflict" in text["svn_merge"]
     assert "Committer" in text["svn_merge"]
     for deposit in ("sema_run", "svn_merge"):
-        assert "url" in text[deposit] and "angel_status" in text[deposit]
+        assert "url" in text[deposit]
+        assert "angel_status" in text[deposit]
         assert "Ne pas redéposer" in text[deposit]
     for status in ("preparing", "refused", "stale", "unknown : ne rien relancer"):
         assert status in text["angel_status"]

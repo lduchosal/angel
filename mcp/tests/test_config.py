@@ -37,8 +37,9 @@ def test_r_mcp_6_ipv6_loopback(data, write) -> None:
 )
 def test_t_mcp_12_listen_elsewhere(data, write, listen: str) -> None:
     data["mcp"]["listen"] = listen
+    path = write(data)
     with pytest.raises(ConfigError, match=r"^mcp\.listen : "):
-        load_config(write(data))
+        load_config(path)
 
 
 @pytest.mark.parametrize(
@@ -47,8 +48,9 @@ def test_t_mcp_12_listen_elsewhere(data, write, listen: str) -> None:
 )
 def test_t_mcp_12_twice(data, write, field: str, key: str) -> None:
     data["agents"][1][field] = data["agents"][0][field]
+    path = write(data)
     with pytest.raises(ConfigError) as caught:
-        load_config(write(data))
+        load_config(path)
     assert str(caught.value).startswith(f"{key} : ")
 
 
@@ -99,8 +101,9 @@ def test_t_mcp_12_twice(data, write, field: str, key: str) -> None:
 )
 def test_r_cfg_1_each_key_named(data, write, change, key: str) -> None:
     change(data)
+    path = write(data)
     with pytest.raises(ConfigError, match=f"^{key}"):
-        load_config(write(data))
+        load_config(path)
 
 
 def test_unreadable_file(tmp_path: Path) -> None:

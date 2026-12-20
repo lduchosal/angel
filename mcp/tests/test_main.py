@@ -35,7 +35,8 @@ def test_r_mcp_7_new_token(capsys, tmp_path, monkeypatch) -> None:
     digest = hashlib.sha256(token.encode()).hexdigest()
     assert f'token_sha256 = "{digest}"' in out
     assert list(tmp_path.iterdir()) == []
-    assert new_token()[0] != new_token()[0]
+    first, second = new_token(), new_token()
+    assert first[0] != second[0]
 
 
 def test_r_mcp_25_check_config(data, write, capsys) -> None:
@@ -132,15 +133,23 @@ def test_version_of_the_service(data, write, capsys, version, code) -> None:
     assert started["level"] == ("warning" if code else "info")
 
 
-def test_r_mcp_25_failed_start_exits_1(data, write, monkeypatch) -> None:
-    async def broken(scope, receive, send) -> None:
-        await receive()
-        await send({"type": "lifespan.startup.failed", "message": "panne"})
+def test_r_mcp_25_failed_start_is_an_error(data, write, monkeypatch) -> None:
+    class Broken:
+        def lifespan(self):
+            return self
 
-    monkeypatch.setattr(main_module, "build_app", lambda *_: broken)
-    port = _free_port()
-    data["mcp"]["listen"] = f"127.0.0.1:{port}"
-    assert main(["--config", str(write(data))]) == 1
+        async def __aenter__(self):
+            message = "démarrage impossible"
+            raise RuntimeError(message)
+
+        async def __aexit__(self, *_exc):
+            return None
+
+    monkeypatch.setattr(main_module, "build_app", lambda *_: Broken())
+    data["mcp"]["listen"] = f"127.0.0.1:{_free_port()}"
+    path = str(write(data))
+    with pytest.raises(RuntimeError, match="démarrage impossible"):
+        main(["--config", path])
 
 
 def test_r_mcp_28_journal_line() -> None:

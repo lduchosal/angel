@@ -5,8 +5,10 @@ import collections
 import hashlib
 import hmac
 import json
+from contextlib import AbstractAsyncContextManager
 
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.applications import Starlette
+from starlette.types import Message, Receive, Scope, Send
 
 from angel_mcp.config import McpConfig
 from angel_mcp.journal import Event, Journal
@@ -37,7 +39,7 @@ async def _answer(send: Send, status: int, code: str, message: str) -> None:
 class Guard:
     """Host, Origin, token, body size and concurrency, before anything else."""
 
-    def __init__(self, app: ASGIApp, config: McpConfig, journal: Journal) -> None:
+    def __init__(self, app: Starlette, config: McpConfig, journal: Journal) -> None:
         """Guard ``app``.
 
         Args:
@@ -50,6 +52,14 @@ class Guard:
         self._agents = [(agent.token_sha256, agent.name) for agent in config.agents]
         self._journal = journal
         self._calls: collections.Counter[str] = collections.Counter()
+
+    def lifespan(self) -> AbstractAsyncContextManager[object]:
+        """The lifespan of the application, run by serve() itself.
+
+        Returns:
+            The context that starts and stops the MCP session manager.
+        """
+        return self._app.router.lifespan_context(self._app)
 
     def _agent(self, headers: dict[bytes, bytes]) -> str | None:
         """The agent of the bearer token (R-MCP-9).
@@ -147,8 +157,7 @@ class Guard:
             return
         body, receive = received
         disconnected = asyncio.Event()
-        state = scope.setdefault("state", {})
-        state |= {"agent": agent, "disconnected": disconnected}
+        scope.setdefault("state", {}).update(agent=agent, disconnected=disconnected)
         if agent is not None:
             self._calls[agent] += 1
         watcher = asyncio.create_task(_watch(receive, disconnected))

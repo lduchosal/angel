@@ -127,7 +127,7 @@ class ClientRoutes:
             )
         return JSONResponse({"status": "ok"})
 
-    async def whoami(self, request: Request) -> Response:
+    def whoami(self, request: Request) -> Response:
         """The agent of the token, not relayed (§6).
 
         Args:

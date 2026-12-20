@@ -17,6 +17,7 @@ import uvicorn
 from angel_mcp import __version__
 from angel_mcp.app import build_app
 from angel_mcp.config import ConfigError, McpConfig, load_config
+from angel_mcp.guard import Guard
 from angel_mcp.journal import Event, Journal
 from angel_mcp.service import Service, ServiceError
 
@@ -135,12 +136,15 @@ async def serve(config: McpConfig, journal: Journal) -> int:
         0 after a normal stop, 1 when the server could not start.
     """
     service = Service(config.service_socket, config.request_timeout_seconds)
+    app = build_app(config, service, journal)
     server = _Server(
         uvicorn.Config(
-            build_app(config, service, journal),
+            app,
             log_config=None,
             access_log=False,
-            lifespan="on",
+            # Le cycle de vie est mené par _run : uvicorn sortirait du
+            # programme, avec son propre code, si son démarrage échouait.
+            lifespan="off",
             server_header=False,
             date_header=False,
             proxy_headers=False,
@@ -151,7 +155,7 @@ async def serve(config: McpConfig, journal: Journal) -> int:
     for number in SIGNALS:
         loop.add_signal_handler(number, server.handle_exit, number, None)
     try:
-        return await _run(server, service, config, journal)
+        return await _run(server, app, service, config, journal)
     finally:
         for number in SIGNALS:
             loop.remove_signal_handler(number)
@@ -159,18 +163,23 @@ async def serve(config: McpConfig, journal: Journal) -> int:
 
 
 async def _run(
-    server: uvicorn.Server, service: Service, config: McpConfig, journal: Journal
+    server: uvicorn.Server,
+    app: Guard,
+    service: Service,
+    config: McpConfig,
+    journal: Journal,
 ) -> int:
     """Open the address and serve on it.
 
     Args:
         server: the server, its signals handled.
+        app: the application, whose lifespan is run here.
         service: the client of agent.sock.
         config: the configuration.
         journal: the journal.
 
     Returns:
-        0 after a normal stop, 1 when the server could not start.
+        0 after a normal stop, 1 when the address cannot be used.
     """
     listener = _listen(config)
     if listener is None:
@@ -178,10 +187,8 @@ async def _run(
     try:
         code = await _version(service)
         journal.emit(Event.STARTED, level="warning" if code else "info", code=code)
-        await server.serve(sockets=[listener])
-    except SystemExit:
-        # uvicorn sort ainsi quand le démarrage de l'application échoue.
-        return EXIT_ERROR
+        async with app.lifespan():
+            await server.serve(sockets=[listener])
     finally:
         listener.close()
         journal.emit(Event.STOPPED)

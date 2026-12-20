@@ -63,15 +63,17 @@ class Tools:
         self._service = service
         self._journal = journal
 
-    async def list_tools(
+    def list_tools(
         self, _ctx: ServerRequestContext[Any, Any], _params: object
-    ) -> types.ListToolsResult:
-        """tools/list.
+    ) -> Awaitable[types.ListToolsResult]:
+        """Tools/list: the list is ready, given as a completed future.
 
         Returns:
             The five tools.
         """
-        return types.ListToolsResult(tools=schemas.tools())
+        listed = asyncio.get_running_loop().create_future()
+        listed.set_result(types.ListToolsResult(tools=schemas.tools()))
+        return listed
 
     async def call_tool(
         self, ctx: ServerRequestContext[Any, Any], params: types.CallToolRequestParams

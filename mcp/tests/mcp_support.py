@@ -107,12 +107,13 @@ def running(config_path: Path, timeout: float = 5.0) -> Iterator[Running]:
     service = Service(config.service_socket, timeout)
     app = build_app(config, service, Journal(journal))
     server = uvicorn.Server(
-        uvicorn.Config(app, log_level="critical", lifespan="on", access_log=False)
+        uvicorn.Config(app, log_level="critical", lifespan="off", access_log=False)
     )
 
     async def serve() -> None:
         try:
-            await server.serve(sockets=[listener])
+            async with app.lifespan():
+                await server.serve(sockets=[listener])
         finally:
             await service.close()
 

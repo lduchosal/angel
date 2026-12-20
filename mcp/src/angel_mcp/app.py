@@ -2,7 +2,6 @@
 
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
-from starlette.types import ASGIApp
 
 from angel_mcp import __version__
 from angel_mcp.config import McpConfig
@@ -13,7 +12,7 @@ from angel_mcp.service import Service
 from angel_mcp.tools import Tools
 
 
-def build_app(config: McpConfig, service: Service, journal: Journal) -> ASGIApp:
+def build_app(config: McpConfig, service: Service, journal: Journal) -> Guard:
     """Build the whole application (R-MCP-31).
 
     Args:
@@ -22,7 +21,7 @@ def build_app(config: McpConfig, service: Service, journal: Journal) -> ASGIApp:
         journal: the journal.
 
     Returns:
-        The ASGI application, its lifespan included.
+        The ASGI application; its lifespan is run apart, by Guard.lifespan.
     """
     tools = Tools(service, journal)
     server: Server = Server(
