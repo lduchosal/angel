@@ -4,10 +4,8 @@
 {% block main %}
 <h1>Enregistrer une clé</h1>
 <p>Le service n'enregistre rien : copiez le bloc obtenu dans la configuration, puis redémarrez le service.</p>
-<label for="enroll-user">Utilisateur</label>
-<select id="enroll-user">
-{% for name in users %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
-</select>
+<label for="enroll-user">Votre nom d'utilisateur, tel qu'il figure dans la configuration</label>
+<input id="enroll-user" maxlength="32" autocomplete="username" spellcheck="false">
 <label for="enroll-label">Nom de la clé</label>
 <input id="enroll-label" maxlength="100" value="clé principale">
 <button type="button" id="enroll" class="primary">Créer la clé</button>

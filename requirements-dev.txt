@@ -17,5 +17,6 @@ refurb>=2.2
 deptry>=0.25
 pip-audit>=2.10
 certifi>=2024.2
-httpx2
-packaging
+httpx2>=2.18
+packaging>=24.0
+uvicorn>=0.30

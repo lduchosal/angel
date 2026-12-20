@@ -230,3 +230,6 @@ __marimo__/
 logs/
 node_modules/
 .publish.lock
+
+# Démonstration locale (scripts/demo_human.py)
+.demo/

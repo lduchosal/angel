@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 
 from angel_service.config import load_config
 from angel_service.journal import Journal
-from angel_service.signature.assertion import b64url_decode
+from angel_service.signature.assertion import b64url_decode, b64url_encode
 from angel_service.state import Status
 from angel_service.storage.records import NewRequest
 from angel_service.web.app import build_human_app
@@ -347,14 +347,33 @@ def test_r_enr_2_enroll_options(data, write, database, journal_stream, now) -> N
     )
     page = client.get("/enroll")
     assert page.status_code == 200
-    assert "alice" in page.text
+    assert "alice" not in page.text
     options = client.post("/api/enroll/options", json={"user": "alice"}).json()
     assert options["attestation"] == "none"
     assert options["authenticatorSelection"]["userVerification"] == "required"
     assert [p["alg"] for p in options["pubKeyCredParams"]] == [-7, -8]
     assert options["rp"] == {"id": "approve.example.org", "name": "angel"}
-    assert options["excludeCredentials"] == [
-        {"type": "public-key", "id": ALICE.credential_b64}
-    ]
-    assert client.post("/api/enroll/options", json={"user": "bob"}).status_code == 404
+    assert options["user"]["id"] == b64url_encode(config.users[0].user_handle)
+    assert "excludeCredentials" not in options
+    for name in ["", "Alice", "a" * 33, None]:
+        refused = client.post("/api/enroll/options", json={"user": name})
+        assert refused.json()["error"]["code"] == "invalid_request"
     assert database.execute("SELECT count(*) FROM challenges").fetchone() == (0,)
+
+
+def test_r_enr_2_unknown_name_not_revealed(
+    data, write, database, journal_stream
+) -> None:
+    data["approval"]["enrollment_enabled"] = True
+    config = load_config(write(data))
+    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    client = TestClient(
+        app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
+    )
+    first = client.post("/api/enroll/options", json={"user": "bob"})
+    again = client.post("/api/enroll/options", json={"user": "bob"}).json()
+    known = client.post("/api/enroll/options", json={"user": "alice"}).json()
+    assert first.status_code == 200
+    assert first.json().keys() == known.keys()
+    assert first.json()["user"]["id"] == again["user"]["id"]
+    assert len(first.json()["user"]["id"]) == len(known["user"]["id"])
