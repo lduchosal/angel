@@ -10,6 +10,7 @@ import json
 import re
 import ssl
 import tomllib
+import urllib.parse
 import urllib.request
 from importlib import metadata
 from pathlib import Path
@@ -21,6 +22,8 @@ PYPROJECT = REPO / "pyproject.toml"
 COMPONENTS = ("service", "mcp", "cli")
 FIRST_PARTY = {"angel-service", "angel-mcp", "angel-cli"}
 TIMEOUT = 20
+# Seuls services interrogés par les contrôles de la chaîne d'approvisionnement.
+ALLOWED_HOSTS = {"api.deps.dev", "api.securityscorecards.dev"}
 
 _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
@@ -100,7 +103,14 @@ def get_json(url: str) -> object:
 
     Returns:
         The decoded body.
+
+    Raises:
+        ValueError: not https, or a host outside ALLOWED_HOSTS.
     """
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
+        message = f"URL refusée : {url}"
+        raise ValueError(message)
     request = urllib.request.Request(url, headers={"User-Agent": "angel-quality-gate"})
     context = ssl.create_default_context(cafile=certifi.where())
     with urllib.request.urlopen(request, timeout=TIMEOUT, context=context) as response:

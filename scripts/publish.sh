@@ -60,15 +60,17 @@ fail() {
 
 # run <commande> <description> : arrêt au premier échec, fin du journal affichée.
 run() {
+    local command="$1"
+    local description="$2"
     CMD=$((CMD + 1))
     log="$LOGS/$(printf '%02d' "$STEP")-$CMD.log"
     started=$(date +%s)
-    if sh -c "$1" > "$log" 2>&1; then
-        ok "$2 ($(( $(date +%s) - started ))s)"
+    if sh -c "$command" > "$log" 2>&1; then
+        ok "$description ($(( $(date +%s) - started ))s)"
         warnings=$(grep -ciE '(^|[^a-z_])(warn|warning|deprecat)' "$log")
         [ "$warnings" -eq 0 ] || warn "$warnings ligne(s) d'avertissement : $log"
     else
-        printf '      %b✗ %s : échec, journal %s%b\n' "$RED" "$2" "$log" "$NC"
+        printf '      %b✗ %s : échec, journal %s%b\n' "$RED" "$description" "$log" "$NC"
         tail -25 "$log" | sed 's/^/        /'
         exit 1
     fi

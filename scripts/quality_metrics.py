@@ -139,7 +139,7 @@ def coverage_metrics() -> Metrics:
         Total, worst file and critical modules; None when unavailable.
     """
     if not (REPO / ".coverage").exists():
-        return {key: None for key in ("test_cov", "min_file_cov", "critical_cov")}
+        return dict.fromkeys(("test_cov", "min_file_cov", "critical_cov"))
     target = REPO / "logs" / "coverage.json"
     target.parent.mkdir(exist_ok=True)
     run("coverage", "json", "-q", "-o", str(target))

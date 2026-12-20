@@ -43,9 +43,9 @@ import csv
 import datetime
 import io
 import operator
+import re
 import statistics
 import subprocess
-import sys
 import urllib.error
 import urllib.parse
 from collections.abc import Iterable
@@ -58,6 +58,9 @@ BOARD = REPO / "doc" / "dep-scorecard.md"
 DEPS_DEV = "https://api.deps.dev/v3"
 OPENSSF = "https://api.securityscorecards.dev/projects"
 ATTESTATION = "PYPI_PUBLISH_ATTESTATION"
+DEPS_DEV_SOURCE = "deps.dev"
+# Dépôt source tel que deps.dev le nomme : hôte/propriétaire/projet.
+REPO_KEY = re.compile(r"[A-Za-z0-9.-]+(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*){2}")
 
 CHECKS = (
     "Maintained",
@@ -125,6 +128,8 @@ def _get(url: str) -> dict[str, object] | None:
 
 def _scorecard(repo: str) -> tuple[dict[str, object] | None, str]:
     """Scorecard of ``repo``: OpenSSF API first, deps.dev's stale copy as fallback."""
+    if not REPO_KEY.fullmatch(repo):
+        return None, ""
     fresh = _get(f"{OPENSSF}/{repo}")
     if fresh and "score" in fresh:
         return {
@@ -134,7 +139,7 @@ def _scorecard(repo: str) -> tuple[dict[str, object] | None, str]:
         }, "openssf"
     project = _get(f"{DEPS_DEV}/projects/{urllib.parse.quote(repo, safe='')}")
     card = (project or {}).get("scorecard")
-    return (card, "deps.dev") if isinstance(card, dict) else (None, "")
+    return (card, DEPS_DEV_SOURCE) if isinstance(card, dict) else (None, "")
 
 
 def _source_repo(version_info: dict[str, object]) -> tuple[str, bool]:
@@ -156,8 +161,11 @@ def fetch(package: str, version: str) -> Row:
     """Build the scorecard row of one ``package==version``."""
     row: Row = dict.fromkeys(FIELDS, "")
     row |= {"package": package, "version": version, "attested": "no"}
-    q = urllib.parse.quote
-    info = _get(f"{DEPS_DEV}/systems/pypi/packages/{q(package)}/versions/{q(version)}")
+    package_part = urllib.parse.quote(package, safe="")
+    version_part = urllib.parse.quote(version, safe="")
+    info = _get(
+        f"{DEPS_DEV}/systems/pypi/packages/{package_part}/versions/{version_part}"
+    )
     if info is None:
         return row
     repo, attested = _source_repo(info)
@@ -355,7 +363,7 @@ def _date_cell(row: Row, today: datetime.date) -> str:
     flags = [
         f
         for f, on in (
-            ("deps.dev", row["scorecard_source"] == "deps.dev"),
+            (DEPS_DEV_SOURCE, row["scorecard_source"] == DEPS_DEV_SOURCE),
             ("ancien", _stale(row, today)),
         )
         if on
@@ -393,14 +401,14 @@ def _blind_spots(rows: list[Row]) -> list[str]:
     return lines
 
 
-def main() -> int:
-    """Refresh the scoreboard; always exit 0 unless the script itself breaks."""
+def main() -> None:
+    """Refresh the scoreboard; non-blocking, exit 0 unless the script itself breaks."""
     now = datetime.datetime.now(datetime.UTC)
     try:
         live = live_state(runtime_closure())
     except FetchError as exc:
         print(f"warning: deps.dev unreachable ({exc}) — scoreboard not updated")
-        return 0
+        return
     committed = _committed_history()
     snapshots = parse_history(committed)
     snap_id = now.strftime("%Y-%m-%dT%H:%MZ")
@@ -434,8 +442,7 @@ def main() -> int:
         f"Scorecard: {len(warnings)} divergence(s), median {median}, {len(live)} packages"
         f" — {status} — see {BOARD.relative_to(REPO)}"
     )
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -13,8 +13,9 @@ Write = Callable[[dict[str, Any]], Path]
 
 def refused(data: dict[str, Any], write: Write) -> str:
     """Load an invalid configuration and return the error message."""
+    path = write(data)
     with pytest.raises(ConfigError) as error:
-        load_config(write(data))
+        load_config(path)
     return str(error.value)
 
 
