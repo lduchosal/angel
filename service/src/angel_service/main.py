@@ -9,6 +9,7 @@ from angel_service import __version__
 from angel_service.config import Config, ConfigError, load_config
 from angel_service.storage.database import DatabaseError, open_database
 from angel_service.storage.lock import LockHeldError, StateLock
+from angel_service.storage.state_dir import StateDirError, check_state_dir
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -72,14 +73,17 @@ def _serve(config: Config) -> int:
     """
     state_dir = config.server.state_dir
     try:
+        check_state_dir(state_dir)
+    except StateDirError as exc:
+        print(f"angel-service: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    try:
         lock = StateLock(state_dir)
     except LockHeldError as exc:
         print(f"angel-service: {exc}", file=sys.stderr)
         return EXIT_LOCKED
     except OSError as exc:
-        print(
-            f"angel-service: state_dir inaccessible : {exc.strerror}", file=sys.stderr
-        )
+        print(f"angel-service: verrou impossible : {exc.strerror}", file=sys.stderr)
         return EXIT_ERROR
     try:
         open_database(state_dir).close()
