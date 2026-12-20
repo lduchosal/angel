@@ -1,5 +1,6 @@
 """SQLite database, constraints of the schema and lock of state_dir (§12, R-ARC-4)."""
 
+import dataclasses
 import os
 import sqlite3
 import stat
@@ -196,12 +197,9 @@ def test_p1_approval_only_while_pending(reach, approve_request, status) -> None:
 def test_p3_approval_of_the_same_payload(reach, approve_request) -> None:
     request = reach(Status.PENDING, 1)
     other = reach(Status.PENDING, 2)
+    forged = dataclasses.replace(request, payload_sha256=other.payload_sha256)
     with pytest.raises(sqlite3.IntegrityError, match="non signable"):
-        approve_request(
-            type(request)(
-                **{**request.__dict__, "payload_sha256": other.payload_sha256}
-            )
-        )
+        approve_request(forged)
 
 
 def test_r_arc_4_second_lock_refused(state_dir: Path) -> None:
@@ -211,3 +209,13 @@ def test_r_arc_4_second_lock_refused(state_dir: Path) -> None:
     lock.release()
     StateLock(state_dir).release()
     assert stat.S_IMODE((state_dir / "angel.lock").stat().st_mode) == 0o600
+
+
+def test_transaction_rolls_back_on_early_close(database: sqlite3.Connection) -> None:
+    block = transaction(database)
+    connection = block.__enter__()
+    connection.execute("INSERT INTO credential_counters VALUES ('a', 1)")
+    block.gen.close()
+    assert database.execute("SELECT count(*) FROM credential_counters").fetchone() == (
+        0,
+    )

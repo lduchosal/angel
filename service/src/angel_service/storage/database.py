@@ -54,18 +54,18 @@ def transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         connection: an autocommit connection.
 
     Yields:
-        The connection; the block is committed, or rolled back on error.
-
-    Raises:
-        BaseException: the error of the block, after the rollback.
+        The connection; the block is committed, or rolled back on error or
+        early exit.
     """
     connection.execute("BEGIN IMMEDIATE")
+    committed = False
     try:
         yield connection
-    except BaseException:
-        connection.execute("ROLLBACK")
-        raise
-    connection.execute("COMMIT")
+        connection.execute("COMMIT")
+        committed = True
+    finally:
+        if not committed:
+            connection.execute("ROLLBACK")
 
 
 def _create_private(path: Path) -> None:

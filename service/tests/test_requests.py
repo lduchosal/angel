@@ -86,8 +86,9 @@ def test_r_req_4_too_many_pending(store, make_request, now, journal_stream) -> N
     pending = store.create(make_request(2), now).request
     store.set_pending(pending.id, {"n": 2}, now)
     store.create(make_request(3), now)
+    fourth = make_request(4)
     with pytest.raises(TooManyPendingError) as error:
-        store.create(make_request(4), now)
+        store.create(fourth, now)
     assert error.value.code == "too_many_pending"
     last = _journal(journal_stream)[-1]
     assert (last["event"], last["level"], last["details"]) == (

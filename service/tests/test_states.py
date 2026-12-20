@@ -27,7 +27,7 @@ def _ids(pair: tuple[Status, Status]) -> str:
 def test_t_sta_1_table_of_the_specification() -> None:
     assert len(TRANSITIONS) == 14
     assert len(FORBIDDEN) == 12 * 12 - 14
-    assert {
+    assert set(FINAL) == {
         Status.REFUSED,
         Status.REJECTED,
         Status.CANCELLED,
@@ -36,7 +36,7 @@ def test_t_sta_1_table_of_the_specification() -> None:
         Status.DONE,
         Status.FAILED,
         Status.UNKNOWN,
-    } == FINAL
+    }
 
 
 @pytest.mark.parametrize("pair", FORBIDDEN, ids=_ids)
