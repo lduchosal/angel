@@ -2,8 +2,11 @@
 
 import dataclasses
 import hashlib
+import http.client
 import json
 import secrets
+import socket
+from pathlib import Path
 
 import cbor2
 from cryptography.hazmat.primitives import hashes
@@ -223,3 +226,31 @@ MERGE_PAYLOAD: dict = {
         }
     ],
 }
+
+
+class UnixConnection(http.client.HTTPConnection):
+    """HTTP over a Unix socket, as angel-mcp and nginx talk to the service."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__("angel", timeout=10)
+        self._path = path
+
+    def connect(self) -> None:
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(10)
+        self.sock.connect(str(self._path))
+
+
+def unix_get(path: Path, target: str, headers: dict[str, str] | None = None):
+    """GET ``target`` on the socket ``path``: (status, decoded JSON or text)."""
+    connection = UnixConnection(path)
+    try:
+        connection.request("GET", target, headers=headers or {})
+        response = connection.getresponse()
+        body = response.read().decode()
+    finally:
+        connection.close()
+    try:
+        return response.status, json.loads(body)
+    except ValueError:
+        return response.status, body

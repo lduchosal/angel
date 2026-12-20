@@ -29,6 +29,7 @@ from angel_service.config import load_config
 from angel_service.journal import Journal
 from angel_service.storage.database import open_database
 from angel_service.storage.state_dir import check_state_dir
+from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
 
 REPO = Path(__file__).resolve().parent.parent
@@ -214,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         print("« credentials = [] » de la configuration par le bloc affiché,")
         print("puis relancez la démo.")
     print("Arrêt : Ctrl-C\n")
-    app = build_human_app(config, connection, journal, no_freshness)
+    app = build_human_app(config, Worker(connection), journal, no_freshness)
     uvicorn.run(
         ProxyHeaders(app),
         host="127.0.0.1",

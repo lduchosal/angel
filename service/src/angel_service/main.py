@@ -1,12 +1,16 @@
 """Command line of angel-service (R-OPS-1, R-OPS-2)."""
 
 import argparse
+import asyncio
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from angel_service import __version__
 from angel_service.config import Config, ConfigError, load_config
+from angel_service.journal import Journal
+from angel_service.server import SocketError
+from angel_service.service import run_service
 from angel_service.storage.database import DatabaseError, open_database
 from angel_service.storage.lock import LockHeldError, StateLock
 from angel_service.storage.state_dir import StateDirError, check_state_dir
@@ -62,35 +66,53 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _serve(config: Config) -> int:
-    """Take the lock of state_dir and open the database.
+    """Take the lock of state_dir, open the database, serve until a signal.
 
     Args:
         config: the valid configuration.
 
     Returns:
-        3 if another process holds state_dir, otherwise 1: the service is
-        not available yet.
+        0 after a normal stop, 3 if another process holds state_dir,
+        otherwise 1.
     """
     state_dir = config.server.state_dir
     try:
         check_state_dir(state_dir)
-    except StateDirError as exc:
-        print(f"angel-service: {exc}", file=sys.stderr)
-        return EXIT_ERROR
-    try:
         lock = StateLock(state_dir)
     except LockHeldError as exc:
         print(f"angel-service: {exc}", file=sys.stderr)
         return EXIT_LOCKED
+    except StateDirError as exc:
+        print(f"angel-service: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     except OSError as exc:
         print(f"angel-service: verrou impossible : {exc.strerror}", file=sys.stderr)
         return EXIT_ERROR
     try:
-        open_database(state_dir).close()
+        return _run(config)
+    finally:
+        lock.release()
+
+
+def _run(config: Config) -> int:
+    """Open the database and serve; the lock is held.
+
+    Args:
+        config: the valid configuration.
+
+    Returns:
+        0 after a normal stop, 1 if the database or a socket is unusable.
+    """
+    try:
+        connection = open_database(config.server.state_dir)
     except DatabaseError as exc:
         print(f"angel-service: {exc}", file=sys.stderr)
         return EXIT_ERROR
+    try:
+        asyncio.run(run_service(config, connection, Journal()))
+    except SocketError as exc:
+        print(f"angel-service: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     finally:
-        lock.release()
-    print("angel-service: le service n'est pas encore disponible", file=sys.stderr)
-    return EXIT_ERROR
+        connection.close()
+    return EXIT_OK

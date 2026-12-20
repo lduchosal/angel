@@ -22,6 +22,7 @@ from angel_service.journal import Journal
 from angel_service.signature.assertion import b64url_decode
 from angel_service.state import Status
 from angel_service.storage.records import Failure, NewRequest
+from angel_service.storage.worker import Worker
 from angel_service.web.app import build_human_app
 from angel_service.web.display import Visible, summary
 from angel_service.web.pages import remaining
@@ -48,7 +49,7 @@ def client(fx):
     )
     config = load_config(write(with_keys(data, {"alice": [ALICE]})))
     app = build_human_app(
-        config, database, Journal(journal_stream), checked, lambda: now
+        config, Worker(database), Journal(journal_stream), checked, lambda: now
     )
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.1", "Origin": ORIGIN}
@@ -77,7 +78,9 @@ def _page(client, request) -> str:
 
 def test_r_ui_8_pages_need_a_session(data, write, database, journal_stream) -> None:
     config = load_config(write(with_keys(data, {"alice": [ALICE]})))
-    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    app = build_human_app(
+        config, Worker(database), Journal(journal_stream), no_freshness
+    )
     anonymous = TestClient(app, base_url=ORIGIN, headers={"X-Real-IP": "192.0.2.1"})
     for path in ("/", "/requests/018f3c1e-7b2a-7c4d-9e5f-0123456789ab"):
         response = anonymous.get(path, follow_redirects=False)

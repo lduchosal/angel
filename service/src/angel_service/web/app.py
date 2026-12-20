@@ -13,6 +13,7 @@ from starlette.types import ASGIApp
 
 from angel_service.clock import utc_now
 from angel_service.config import Config
+from angel_service.config.model import ApprovalConfig
 from angel_service.human.approval import Approvals
 from angel_service.human.keys import Keys
 from angel_service.human.login import Logins
@@ -20,6 +21,7 @@ from angel_service.journal import Journal
 from angel_service.signature.assertion import SignatureInvalidError
 from angel_service.storage.records import StoreError
 from angel_service.storage.requests import RequestStore
+from angel_service.storage.worker import Worker
 from angel_service.web.context import Freshness, Human
 from angel_service.web.enroll import enroll_routes
 from angel_service.web.guard import ClientAddress, SecurityHeaders
@@ -30,9 +32,30 @@ STATIC = Path(__file__).parent / "static"
 STATIC_FILES = {"angel.js": "text/javascript", "angel.css": "text/css"}
 
 
+def request_store(
+    connection: sqlite3.Connection, journal: Journal, approval: ApprovalConfig
+) -> RequestStore:
+    """The requests, with the durations and limits of [approval].
+
+    Args:
+        connection: the database.
+        journal: where events are written.
+        approval: section [approval].
+
+    Returns:
+        The store.
+    """
+    return RequestStore(
+        connection,
+        journal,
+        request_ttl=datetime.timedelta(seconds=approval.request_ttl_seconds),
+        max_pending=approval.max_pending_per_agent,
+    )
+
+
 def build_human_app(
     config: Config,
-    connection: sqlite3.Connection,
+    worker: Worker,
     journal: Journal,
     freshness: Freshness,
     clock: Callable[[], datetime.datetime] = utc_now,
@@ -41,7 +64,7 @@ def build_human_app(
 
     Args:
         config: the valid configuration.
-        connection: the database.
+        worker: the database and its thread, shared with agent.sock.
         journal: where events are written.
         freshness: the check of R-UI-6, before showing or signing.
         clock: the current time; replaced in tests.
@@ -50,6 +73,7 @@ def build_human_app(
         The ASGI application: X-Real-IP checked, headers of R-UI-8 added.
     """
     keys = Keys(config.users)
+    connection = worker.connection
     approval = config.approval
     human = Human(
         config=config,
@@ -57,14 +81,10 @@ def build_human_app(
         keys=keys,
         logins=Logins(connection, journal, approval, keys),
         approvals=Approvals(connection, journal, approval, keys),
-        store=RequestStore(
-            connection,
-            journal,
-            request_ttl=datetime.timedelta(seconds=approval.request_ttl_seconds),
-            max_pending=approval.max_pending_per_agent,
-        ),
+        store=request_store(connection, journal, approval),
         freshness=freshness,
         clock=clock,
+        worker=worker,
     )
     routes = [
         *SessionRoutes(human).routes(),

@@ -22,6 +22,7 @@ from angel_service.journal import Journal
 from angel_service.signature.assertion import b64url_decode, b64url_encode
 from angel_service.state import Status
 from angel_service.storage.records import NewRequest
+from angel_service.storage.worker import Worker
 from angel_service.web.app import STATIC, build_human_app
 from angel_service.web.guard import HEADERS
 
@@ -55,7 +56,9 @@ def clock(now):
 
 @pytest.fixture
 def app(config, database, journal_stream, checked, clock):
-    return build_human_app(config, database, Journal(journal_stream), checked, clock)
+    return build_human_app(
+        config, Worker(database), Journal(journal_stream), checked, clock
+    )
 
 
 @pytest.fixture
@@ -344,7 +347,9 @@ def test_r_enr_2_enroll_options(data, write, database, journal_stream, now) -> N
     data = with_keys(data, {"alice": [ALICE]})
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    app = build_human_app(
+        config, Worker(database), Journal(journal_stream), no_freshness
+    )
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )
@@ -388,7 +393,9 @@ def test_script_reads_only_what_the_service_sends(client, pending, fx) -> None:
     ).json()
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    app = build_human_app(
+        config, Worker(database), Journal(journal_stream), no_freshness
+    )
     other = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )
@@ -402,7 +409,9 @@ def test_r_enr_2_unknown_name_not_revealed(
 ) -> None:
     data["approval"]["enrollment_enabled"] = True
     config = load_config(write(data))
-    app = build_human_app(config, database, Journal(journal_stream), no_freshness)
+    app = build_human_app(
+        config, Worker(database), Journal(journal_stream), no_freshness
+    )
     client = TestClient(
         app, base_url=ORIGIN, headers={"X-Real-IP": ADDRESS, "Origin": ORIGIN}
     )

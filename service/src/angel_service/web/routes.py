@@ -67,7 +67,10 @@ class SessionRoutes:
         address = client_address(request)
         await read_json(request, self.human.origin)
         self.human.limiter.check(f"login:{address}", self.human.clock())
-        return JSONResponse(self.human.logins.options(address, self.human.clock()))
+        options = await self.human.worker.run(
+            self.human.logins.options, address, self.human.clock()
+        )
+        return JSONResponse(options)
 
     async def login(self, request: HttpRequest) -> Response:
         """Check the assertion and set the session cookie (R-SES-3, R-SES-5).
@@ -88,7 +91,10 @@ class SessionRoutes:
         key = f"login:{address}"
         self.human.limiter.check(key, now)
         try:
-            result = self.human.logins.login(address, parse_credential(body), now)
+            assertion = parse_credential(body)
+            result = await self.human.worker.run(
+                self.human.logins.login, address, assertion, now
+            )
         except (SignatureInvalidError, ApiError):
             self.human.limiter.fail(key, now)
             raise
@@ -114,7 +120,8 @@ class SessionRoutes:
             An empty object.
         """
         await read_json(request, self.human.origin)
-        close_session(self.human.db, self.human.require(request))
+        session = await self.human.require(request)
+        await self.human.worker.run(close_session, self.human.db, session)
         response = JSONResponse({})
         response.delete_cookie(
             SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="strict"
@@ -147,9 +154,7 @@ class RequestRoutes:
             Route("/api/requests/{id}/reject", self.reject, methods=["POST"]),
         ]
 
-    # async without await on purpose: a sync route would run in a thread pool and
-    # share the SQLite connection with the event loop (ken #1394).
-    async def index(self, request: HttpRequest) -> Response:  # NOSONAR
+    async def index(self, request: HttpRequest) -> Response:
         """The list, as a page or as JSON for its refresh (§11.1).
 
         Args:
@@ -161,14 +166,15 @@ class RequestRoutes:
         Raises:
             ApiError: JSON asked without a session.
         """
-        session = self.human.session(request)
+        session = await self.human.session(request)
         wants_json = "application/json" in request.headers.get("accept", "")
         if session is None and wants_json:
             raise ApiError(code="not_authenticated", message="connexion requise")
         if session is None:
             return RedirectResponse(LOGIN_PATH, status_code=303)
         now = self.human.clock()
-        items = [list_item(found, now) for found in human_list(self.human.db)]
+        found = await self.human.worker.run(human_list, self.human.db)
+        items = [list_item(request, now) for request in found]
         if wants_json:
             return JSONResponse({"requests": items})
         context = {"user": session.user, "requests": items}
@@ -183,13 +189,13 @@ class RequestRoutes:
         Returns:
             The page, or a redirection to the login.
         """
-        session = self.human.session(request)
+        session = await self.human.session(request)
         if session is None:
             return RedirectResponse(LOGIN_PATH, status_code=303)
-        found = self.human.request(request.path_params["id"])
+        found = await self.human.request(request.path_params["id"])
         if found.status == "pending":
             await self.human.freshness(found)
-            found = self.human.request(found.id)
+            found = await self.human.request(found.id)
         context = detail(found, self.human.clock())
         context["user"] = session.user
         return self.human.pages.render("detail.html", context)
@@ -207,8 +213,8 @@ class RequestRoutes:
             ApiError: payload_sha256 is not 64 hexadecimal characters.
         """
         body = await read_json(request, self.human.origin)
-        session = self.human.require(request)
-        found = self.human.request(request.path_params["id"])
+        session = await self.human.require(request)
+        found = await self.human.request(request.path_params["id"])
         shown = body.get("payload_sha256")
         try:
             digest = bytes.fromhex(shown) if isinstance(shown, str) else b""
@@ -216,10 +222,14 @@ class RequestRoutes:
             digest = b""
         if len(digest) != DIGEST_BYTES:
             raise ApiError(code="invalid_request", message="payload_sha256 invalide")
-        now = self.human.clock()
-        return JSONResponse(
-            self.human.approvals.challenge(found.id, session, digest, now)
+        options = await self.human.worker.run(
+            self.human.approvals.challenge,
+            found.id,
+            session,
+            digest,
+            self.human.clock(),
         )
+        return JSONResponse(options)
 
     async def approve(self, request: HttpRequest) -> Response:
         """Check the signature and approve (R-SIG-5); failures are counted.
@@ -235,15 +245,17 @@ class RequestRoutes:
             ApiError: malformed; counted for this session.
         """
         body = await read_json(request, self.human.origin)
-        session = self.human.require(request)
+        session = await self.human.require(request)
         key = f"approve:{session.token_sha256.hex()}"
         now = self.human.clock()
         self.human.limiter.check(key, now)
-        found = self.human.request(request.path_params["id"])
+        found = await self.human.request(request.path_params["id"])
         await self.human.freshness(found)
         try:
             assertion = parse_credential(body)
-            self.human.approvals.approve(found.id, session, assertion, now)
+            await self.human.worker.run(
+                self.human.approvals.approve, found.id, session, assertion, now
+            )
         except (SignatureInvalidError, ApiError):
             self.human.limiter.fail(key, now)
             raise
@@ -262,14 +274,18 @@ class RequestRoutes:
             ApiError: the comment is not a text of 500 characters at most.
         """
         body = await read_json(request, self.human.origin)
-        session = self.human.require(request)
-        found = self.human.request(request.path_params["id"])
+        session = await self.human.require(request)
+        found = await self.human.request(request.path_params["id"])
         comment = body.get("comment")
         if comment is not None and (
             not isinstance(comment, str) or len(comment) > COMMENT_LENGTH
         ):
             raise ApiError(code="invalid_request", message="commentaire trop long")
-        self.human.approvals.reject(
-            found.id, session, comment or None, self.human.clock()
+        await self.human.worker.run(
+            self.human.approvals.reject,
+            found.id,
+            session,
+            comment or None,
+            self.human.clock(),
         )
         return JSONResponse({"status": "rejected"})

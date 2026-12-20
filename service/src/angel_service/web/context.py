@@ -15,6 +15,7 @@ from angel_service.human.login import Logins
 from angel_service.storage.records import Request
 from angel_service.storage.requests import RequestStore
 from angel_service.storage.sessions import Session, find_session
+from angel_service.storage.worker import Worker
 from angel_service.web.http import SESSION_COOKIE, ApiError, Limiter
 from angel_service.web.pages import Pages
 
@@ -35,6 +36,7 @@ class Human:
     store: RequestStore
     freshness: Freshness
     clock: Callable[[], datetime.datetime]
+    worker: Worker
     pages: Pages = dataclasses.field(default_factory=Pages)
     limiter: Limiter = dataclasses.field(default_factory=Limiter)
 
@@ -47,7 +49,7 @@ class Human:
         """
         return self.config.approval.origin
 
-    def session(self, request: HttpRequest) -> Session | None:
+    async def session(self, request: HttpRequest) -> Session | None:
         """The session of the cookie, if valid and its human still configured.
 
         Args:
@@ -59,10 +61,10 @@ class Human:
         token = request.cookies.get(SESSION_COOKIE)
         if token is None:
             return None
-        session = find_session(self.db, token, self.clock())
+        session = await self.worker.run(find_session, self.db, token, self.clock())
         return session if session and session.user in self.keys.users else None
 
-    def require(self, request: HttpRequest) -> Session:
+    async def require(self, request: HttpRequest) -> Session:
         """The session, or 401.
 
         Args:
@@ -74,12 +76,12 @@ class Human:
         Raises:
             ApiError: no valid session.
         """
-        session = self.session(request)
+        session = await self.session(request)
         if session is None:
             raise ApiError(code="not_authenticated", message="connexion requise")
         return session
 
-    def request(self, request_id: str) -> Request:
+    async def request(self, request_id: str) -> Request:
         """A request, by the identifier of the path.
 
         Args:
@@ -95,7 +97,9 @@ class Human:
             canonical = str(uuid.UUID(request_id))
         except ValueError:
             canonical = ""
-        found = self.store.get(canonical) if canonical == request_id else None
+        found = None
+        if canonical == request_id:
+            found = await self.worker.run(self.store.get, canonical)
         if found is None:
             raise ApiError(code="not_found", message="demande inconnue")
         return found

@@ -33,11 +33,11 @@ def test_r_ops_2_invalid_config_exits_2(
     assert "server.agent_socket : clé manquante" in capsys.readouterr().err
 
 
-def test_r_ops_2_service_not_available_exits_1(
+def test_r_arc_3_socket_folder_missing_exits_1(
     config_file: Path, state_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["--config", str(config_file)]) == 1
-    assert "pas encore disponible" in capsys.readouterr().err
+    assert "/var/run/angel-service : dossier inaccessible" in capsys.readouterr().err
     assert (state_dir / "angel.db").is_file()
 
 
