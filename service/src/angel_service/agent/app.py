@@ -18,13 +18,13 @@ HTTP_NOT_FOUND = 404
 
 
 def _writable(connection: sqlite3.Connection) -> None:
-    """Take the write lock of the database, then let it go (R-OPS-3).
+    """Take the write lock of the database and read it, then let go (R-OPS-3).
 
     Args:
         connection: the database.
     """
     with transaction(connection):
-        pass
+        connection.execute("SELECT count(*) FROM requests").fetchone()
 
 
 def build_agent_app(worker: Worker) -> ASGIApp:
