@@ -104,7 +104,7 @@ step "Vulnérabilités connues, Python (pip-audit)"
 run "$BIN/pip-audit --skip-editable --progress-spinner off" "pip-audit"
 
 step "Dépendances et vulnérabilités, JavaScript (npm ci, npm audit)"
-run "cd extension && npm ci --no-fund --no-audit" "npm ci"
+run "cd extension && npm ci --ignore-scripts --no-fund --no-audit" "npm ci"
 run "cd extension && npm audit" "npm audit"
 
 step "Paquets malveillants (GuardDog)"

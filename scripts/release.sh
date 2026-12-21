@@ -21,7 +21,8 @@ fail() {
 }
 
 version() {
-    sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$1"
+    local file="$1"
+    sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$file"
 }
 
 SERVICE=$(version service/src/angel_service/__init__.py)
@@ -34,7 +35,7 @@ printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
 rm -rf "$OUT"
 mkdir "$OUT"
 "$PYTHON" -m pip wheel --quiet --no-deps --wheel-dir "$OUT" ./service ./mcp ./cli
-(cd extension && npm ci --no-fund --no-audit && npm run --silent package)
+(cd extension && npm ci --ignore-scripts --no-fund --no-audit && npm run --silent package)
 
 (cd "$OUT" && sha256sum -- *.whl *.vsix > SHA256SUMS)
 cat "$OUT/SHA256SUMS"
