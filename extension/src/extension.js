@@ -1,11 +1,16 @@
 // @ts-check
-// Extension angel pour code-server (specification-extension.md) : activation,
-// interrogation d'angel-mcp et commandes. Un confort, pas une barrière (§2).
+// Extension angel pour code-server : un confort, pas une barrière (§2).
 
 const vscode = require("vscode");
 const { Api, ApiError, Poller } = require("./api.js");
 const { checkSettings, machineSetting, pageUrl, readToken } = require("./config.js");
-const { cancelFailed, confirmCancel, notify, showCounts } = require("./notify.js");
+const {
+  cancelFailed,
+  confirmCancel,
+  notify,
+  showCounts,
+  showUnreachable,
+} = require("./notify.js");
 const { OutputProvider, SCHEME } = require("./output.js");
 const { Store } = require("./store.js");
 const { RequestTree } = require("./tree.js");
@@ -15,6 +20,12 @@ const WITH_OUTPUT = new Set(["running", "done", "failed", "unknown"]);
 const CANCELLABLE = new Set(["preparing", "pending"]);
 
 class Controller {
+  /** @type {import("./config.js").Settings | null} */ settings = null;
+  /** @type {Api | null} */ api = null;
+  /** @type {Poller | null} */ poller = null;
+  /** @type {number | null} */ fetchedAt = null;
+  generation = 0;
+
   /**
    * @param {typeof import("vscode")} api API de l'éditeur
    * @param {{fetch?: typeof fetch, now?: () => number}} [options] pour les tests
@@ -30,20 +41,11 @@ class Controller {
       treeDataProvider: this.tree,
     });
     this.status = api.window.createStatusBarItem(api.StatusBarAlignment.Left);
-    /** @type {import("./config.js").Settings | null} */
-    this.settings = null;
-    /** @type {Api | null} */
-    this.api = null;
     this.output = new OutputProvider(
       api,
       { output: (id, offset) => this.client().output(id, offset) },
       () => this.refreshMs(),
     );
-    /** @type {Poller | null} */
-    this.poller = null;
-    /** @type {number | null} */
-    this.fetchedAt = null;
-    this.generation = 0;
     /** @type {Promise<void>} premier démarrage, pour les tests */
     this.started = Promise.resolve();
   }
@@ -127,7 +129,7 @@ class Controller {
         showView: () => this.vscode.commands.executeCommand("angel.requests.focus"),
       });
     }
-    showCounts(this.view, this.status, this.store.pending().length, true);
+    showCounts(this.view, this.status, this.store.pending().length);
     this.tree.show(null);
   }
 
@@ -146,7 +148,8 @@ class Controller {
         ? ""
         : `, données de ${new Date(this.fetchedAt).toTimeString().slice(0, 5)}`;
     this.view.message = `angel injoignable${since}`;
-    showCounts(this.view, this.status, this.store.pending().length, false);
+    showCounts(this.view, this.status, this.store.pending().length);
+    showUnreachable(this.status);
     this.tree.show(null);
   }
 
@@ -274,7 +277,7 @@ function activate(context, options) {
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, current.output),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (KEYS.some((key) => event.affectsConfiguration(`angel.${key}`))) {
-        current.start();
+        void current.start();
       }
     }),
     current.view,

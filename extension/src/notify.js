@@ -75,17 +75,34 @@ function notifyOne(window, event, actions) {
 }
 
 /**
- * Badge de la vue (R-EXT-12) et barre d'état.
+ * Badge de la vue (R-EXT-12) et barre d'état : visible s'il y a une demande à
+ * signer (§5.3).
  * @param {import("vscode").TreeView<unknown>} view vue « Demandes »
  * @param {import("vscode").StatusBarItem} item élément de la barre d'état
  * @param {number} pending nombre de demandes à signer
- * @param {boolean} reachable faux pendant une panne
  * @returns {void}
  */
-function showCounts(view, item, pending, reachable) {
+function showCounts(view, item, pending) {
   view.badge =
     pending > 0 ? { value: pending, tooltip: `${pending} à signer` } : undefined;
-  showStatus(item, pending, reachable);
+  if (pending > 0) {
+    item.text = `$(key) ${pending} à signer`;
+    item.command = "angel.openNext";
+    item.show();
+  } else {
+    item.hide();
+  }
+}
+
+/**
+ * La barre d'état pendant une panne d'angel-mcp (§5.3).
+ * @param {import("vscode").StatusBarItem} item élément de la barre d'état
+ * @returns {void}
+ */
+function showUnreachable(item) {
+  item.text = "$(warning) angel injoignable";
+  item.command = "angel.refresh";
+  item.show();
 }
 
 /**
@@ -118,26 +135,4 @@ function cancelFailed(vscode, conflict, request) {
   );
 }
 
-/**
- * La barre d'état : visible s'il y a une demande à signer, ou si angel-mcp ne
- * répond pas (§5.3).
- * @param {import("vscode").StatusBarItem} item élément de la barre d'état
- * @param {number} pending nombre de demandes à signer
- * @param {boolean} reachable faux pendant une panne
- * @returns {void}
- */
-function showStatus(item, pending, reachable) {
-  if (!reachable) {
-    item.text = "$(warning) angel injoignable";
-    item.command = "angel.refresh";
-    item.show();
-  } else if (pending > 0) {
-    item.text = `$(key) ${pending} à signer`;
-    item.command = "angel.openNext";
-    item.show();
-  } else {
-    item.hide();
-  }
-}
-
-module.exports = { cancelFailed, confirmCancel, notify, showCounts, showStatus };
+module.exports = { cancelFailed, confirmCancel, notify, showCounts, showUnreachable };

@@ -4,7 +4,12 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { confirmCancel, notify, showCounts, showStatus } = require("../src/notify.js");
+const {
+  confirmCancel,
+  notify,
+  showCounts,
+  showUnreachable,
+} = require("../src/notify.js");
 const {
   STATES,
   Store,
@@ -96,8 +101,11 @@ test("R-EXT-26 : demande contrôlée champ par champ", () => {
 });
 
 test("T-EXT-6, R-EXT-30 : caractères cachés remplacés", () => {
-  assert.equal(visible("a‮b​c\u0007d\tf\ng"), "a⟨U+202E⟩b⟨U+200B⟩c⟨U+0007⟩d\tf\ng");
-  assert.equal(visible("﻿⁦\u0085"), "⟨U+FEFF⟩⟨U+2066⟩⟨U+0085⟩");
+  assert.equal(
+    visible("a\u202eb\u200bc\u0007d\tf\ng"),
+    "a⟨U+202E⟩b⟨U+200B⟩c⟨U+0007⟩d\tf\ng",
+  );
+  assert.equal(visible("\ufeff\u2066\u0085"), "⟨U+FEFF⟩⟨U+2066⟩⟨U+0085⟩");
   assert.equal(visible("é 🙂"), "é 🙂");
 });
 
@@ -257,16 +265,16 @@ test("barre d'état et badge (§5.3, R-EXT-12)", () => {
   const vscode = fakeVscode();
   const item = vscode.window.createStatusBarItem();
   const view = vscode.window.createTreeView("angel.requests", {});
-  showCounts(view, item, 2, true);
+  showCounts(view, item, 2);
   assert.deepEqual(
     [item.text, item.command, item.visible],
     ["$(key) 2 à signer", "angel.openNext", true],
   );
   assert.deepEqual(view.badge, { value: 2, tooltip: "2 à signer" });
-  showCounts(view, item, 0, true);
+  showCounts(view, item, 0);
   assert.equal(item.visible, false);
   assert.equal(view.badge, undefined);
-  showStatus(item, 0, false);
+  showUnreachable(item);
   assert.deepEqual([item.text, item.visible], ["$(warning) angel injoignable", true]);
 });
 

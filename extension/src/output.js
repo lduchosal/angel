@@ -61,6 +61,12 @@ function keepEnd(text) {
  */
 
 class OutputProvider {
+  /** @type {Map<string, Log>} */
+  logs = new Map();
+  /** @type {Set<ReturnType<typeof setTimeout>>} */
+  timers = new Set();
+  stopped = false;
+
   /**
    * @param {typeof import("vscode")} vscode API de l'éditeur
    * @param {{output: (id: string, offset: number) => Promise<Output>}} api appels
@@ -71,11 +77,6 @@ class OutputProvider {
     this.vscode = vscode;
     this.api = api;
     this.delayMs = delayMs;
-    /** @type {Map<string, Log>} */
-    this.logs = new Map();
-    /** @type {Set<ReturnType<typeof setTimeout>>} */
-    this.timers = new Set();
-    this.stopped = false;
     /** @type {import("vscode").EventEmitter<import("vscode").Uri>} */
     this.changed = new vscode.EventEmitter();
     this.onDidChange = this.changed.event;
@@ -137,7 +138,7 @@ class OutputProvider {
     if (!log.complete && !this.stopped) {
       const timer = setTimeout(() => {
         this.timers.delete(timer);
-        this.follow(id);
+        void this.follow(id);
       }, this.delayMs());
       this.timers.add(timer);
     }

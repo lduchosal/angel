@@ -115,6 +115,21 @@ def _named_by(path: Path) -> dict[str, set[str]]:
     return named
 
 
+def _js_named() -> dict[str, set[str]]:
+    """The requirements each test of the extension names in its title.
+
+    Returns:
+        The requirements, by ``file « title »``.
+    """
+    named: dict[str, set[str]] = {}
+    for path in sorted((ROOT / JS_TESTS).glob("*.test.js")):
+        where = path.relative_to(ROOT).as_posix()
+        for _, title in JS_TITLE.findall(path.read_text(encoding="utf-8")):
+            test = f"{where} « {title.split(' : ')[0]} »"
+            named[test] = named.get(test, set()) | set(NAMED.findall(title))
+    return named
+
+
 def references() -> dict[str, set[str]]:
     """The tests of each requirement, as ``file::test``.
 
@@ -122,11 +137,9 @@ def references() -> dict[str, set[str]]:
         The tests, by requirement.
     """
     tests: dict[str, set[str]] = defaultdict(set)
-    for path in sorted((ROOT / JS_TESTS).glob("*.test.js")):
-        where = path.relative_to(ROOT).as_posix()
-        for _, title in JS_TITLE.findall(path.read_text(encoding="utf-8")):
-            for requirement in NAMED.findall(title):
-                tests[requirement].add(f"{where} « {title.split(' : ')[0]} »")
+    for test, named in _js_named().items():
+        for requirement in named:
+            tests[requirement].add(test)
     for folder in TESTS:
         for path in sorted((ROOT / folder).glob("test_*.py")):
             for test, named in _named_by(path).items():

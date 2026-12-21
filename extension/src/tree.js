@@ -45,6 +45,9 @@ function tooltip(request) {
 }
 
 class RequestTree {
+  /** @type {string[] | null} */
+  problems = null;
+
   /**
    * @param {typeof import("vscode")} vscode API de l'éditeur
    * @param {import("./store.js").Store} store demandes connues
@@ -54,8 +57,6 @@ class RequestTree {
     this.vscode = vscode;
     this.store = store;
     this.now = now;
-    /** @type {string[] | null} */
-    this.problems = null;
     /** @type {import("vscode").EventEmitter<Node | undefined>} */
     this.changed = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.changed.event;

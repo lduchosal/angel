@@ -30,7 +30,7 @@ const TOKEN = /^[A-Za-z0-9_-]{16,256}$/;
  */
 function loopbackOrigin(value) {
   const url = parse(value);
-  if (url === null || url.protocol !== "http:" || !LOOPBACK.has(url.hostname)) {
+  if (url?.protocol !== "http:" || !LOOPBACK.has(url.hostname)) {
     return null;
   }
   return bare(url) ? url.origin : null;
@@ -43,7 +43,7 @@ function loopbackOrigin(value) {
  */
 function httpsOrigin(value) {
   const url = parse(value);
-  if (url === null || url.protocol !== "https:" || !bare(url)) {
+  if (url?.protocol !== "https:" || !bare(url)) {
     return null;
   }
   return url.origin === value ? url.origin : null;

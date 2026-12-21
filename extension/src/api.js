@@ -35,6 +35,11 @@ class ApiError extends Error {
  */
 
 class Api {
+  /** @type {string | null} */
+  token = null;
+  /** @type {Set<AbortController>} */
+  running = new Set();
+
   /** @param {Options} options réglages des appels */
   constructor(options) {
     this.base = options.base;
@@ -42,10 +47,6 @@ class Api {
     this.log = options.log;
     this.fetch = options.fetch ?? fetch;
     this.timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
-    /** @type {string | null} */
-    this.token = null;
-    /** @type {Set<AbortController>} */
-    this.running = new Set();
   }
 
   /**
@@ -184,6 +185,12 @@ class Api {
  * une erreur, l'attente double jusqu'à 5 min (R-EXT-24).
  */
 class Poller {
+  failures = 0;
+  busy = false;
+  stopped = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  timer = null;
+
   /**
    * @param {() => Promise<void>} tick une lecture de la liste ; lève en cas d'échec
    * @param {() => number} intervalMs intervalle normal
@@ -191,11 +198,6 @@ class Poller {
   constructor(tick, intervalMs) {
     this.tick = tick;
     this.intervalMs = intervalMs;
-    this.failures = 0;
-    this.busy = false;
-    this.stopped = false;
-    /** @type {ReturnType<typeof setTimeout> | null} */
-    this.timer = null;
   }
 
   /** @returns {number} l'attente avant la prochaine lecture */

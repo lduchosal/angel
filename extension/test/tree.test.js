@@ -79,7 +79,7 @@ test("R-EXT-11 : réglages manquants montrés, avec un bouton vers les réglages
 });
 
 test("T-EXT-6 : résumé avec lien Markdown, $(key), HTML et caractères bidirectionnels", () => {
-  const summary = "[clic](https://example.net) $(key) <b>gras</b> a‮b";
+  const summary = "[clic](https://example.net) $(key) <b>gras</b> a\u202eb";
   const { tree } = treeOf([
     {
       summary,
@@ -155,7 +155,7 @@ test("T-EXT-12, R-EXT-19 : journal qui avance, suite ajoutée jusqu'à la fin", 
   const vscode = fakeVscode();
   const parts = [
     { text: "un\n", next_offset: 3, complete: false },
-    { text: "deux‮\n", next_offset: 8, complete: true },
+    { text: "deux\u202e\n", next_offset: 8, complete: true },
   ];
   /** @type {number[]} */
   const offsets = [];

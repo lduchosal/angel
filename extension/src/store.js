@@ -3,7 +3,7 @@
 // `vscode` (R-EXT-8).
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const TASK = /^[0-9]{1,10}$/;
+const TASK = /^\d{1,10}$/;
 const STATUS = /^[a-z_]{1,32}$/;
 const MAX_TEXT = 4096;
 
@@ -210,13 +210,11 @@ function remaining(expiresAt, now) {
 
 /** Les demandes connues, et ce qui a déjà été notifié (R-EXT-17). */
 class Store {
-  constructor() {
-    /** @type {Request[]} */
-    this.requests = [];
-    /** @type {Set<string>} */
-    this.notified = new Set();
-    this.started = false;
-  }
+  /** @type {Request[]} */
+  requests = [];
+  /** @type {Set<string>} */
+  notified = new Set();
+  started = false;
 
   /**
    * Remplace la liste et donne les événements à notifier.
