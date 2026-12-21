@@ -22,8 +22,9 @@ SPECIFICATIONS = (
     "doc/specification-service.md",
     "doc/specification-mcp.md",
     "doc/specification-extension.md",
+    "doc/specification-cli.md",
 )
-TESTS = ("service/tests", "mcp/tests")
+TESTS = ("service/tests", "mcp/tests", "cli/tests")
 JS_TESTS = "extension/test"
 JS_TITLE = re.compile(r"""\btest\(\s*(["`])((?:(?!\1).)*)\1""", re.ASCII | re.DOTALL)
 TABLE = ROOT / "doc" / "traceability.md"
@@ -41,7 +42,7 @@ HEADER = """# Exigences et tests
 
 Généré par `scripts/traceability.py` : ne pas modifier à la main.
 
-Chaque exigence `R-` des spécifications du service, du MCP et de l'extension, et les
+Chaque exigence `R-` des spécifications du service, du MCP, de l'extension et du CLI, et les
 tests qui la vérifient. Un test la nomme dans son nom, dans sa docstring ou, pour
 l'extension, dans son titre. Une exigence
 qu'aucun test ne peut vérifier dit comment elle l'est, en italique.

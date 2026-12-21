@@ -78,6 +78,7 @@ jobs:
           python-version: "3.12"
       - name: Tests du CLI
         run: |
+          brew install subversion
           python -m pip install -e ./cli pytest
           python -m pytest -q cli/tests
 

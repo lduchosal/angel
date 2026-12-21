@@ -86,7 +86,7 @@ files = ["service/src", "mcp/src", "cli/src", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["service/tests", "mcp/tests", "cli/tests"]
-pythonpath = ["service/tests", "mcp/tests"]
+pythonpath = ["service/tests", "mcp/tests", "cli/tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 # Un avertissement fait échouer la suite (doc/quality.md, principe 1).
 filterwarnings = ["error"]

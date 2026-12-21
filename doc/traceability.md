@@ -2,7 +2,7 @@
 
 Généré par `scripts/traceability.py` : ne pas modifier à la main.
 
-Chaque exigence `R-` des spécifications du service, du MCP et de l'extension, et les
+Chaque exigence `R-` des spécifications du service, du MCP, de l'extension et du CLI, et les
 tests qui la vérifient. Un test la nomme dans son nom, dans sa docstring ou, pour
 l'extension, dans son titre. Une exigence
 qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
@@ -29,6 +29,31 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-CFG-4 | `service/tests/test_config_values.py::test_r_cfg_4_credential_id_base64url`, `service/tests/test_config_values.py::test_r_cfg_4_credential_id_shared_by_two_users`, `service/tests/test_config_values.py::test_r_cfg_4_user_without_credential` |
 | R-CFG-5 | `service/tests/test_config_values.py::test_r_cfg_5_code_repository_unknown` |
 | R-CFG-6 | *droits svn de l'installation : doc/installation.md* |
+| R-CLI-1 | `cli/tests/test_architecture.py::test_r_cli_1_no_secret_nor_other_rights` |
+| R-CLI-2 | `cli/tests/test_architecture.py::test_r_cli_2_no_code_of_the_service_nor_the_mcp` |
+| R-CLI-3 | `cli/tests/test_work.py::test_r_cli_3_work_never_writes_to_trunk` |
+| R-CLI-4 | `cli/tests/test_architecture.py::test_r_cli_4_signs_nothing_and_files_no_request` |
+| R-CLI-5 | `cli/tests/test_config.py::test_t_cli_1_configuration_missing`, `cli/tests/test_config.py::test_t_cli_2_from_a_subfolder_through_the_command`, `cli/tests/test_config.py::test_t_cli_2_root_found_from_a_subfolder` |
+| R-CLI-6 | `cli/tests/test_config.py::test_t_cli_1_key_unknown_or_invalid` |
+| R-CLI-7 | `cli/tests/test_config.py::test_t_cli_1_section_missing` |
+| R-CLI-8 | `cli/tests/test_architecture.py::test_r_cli_8_no_site_name_in_the_code` |
+| R-CLI-9 | `cli/tests/test_work.py::test_r_cli_9_operator_without_agent_uses_the_host` |
+| R-CLI-10 | `cli/tests/test_config.py::test_r_cli_10_program_that_cannot_start`, `cli/tests/test_config.py::test_r_cli_10_shown_before_run_and_failure` |
+| R-CLI-11 | `cli/tests/test_config.py::test_r_cli_11_tool_from_the_venv_then_path` |
+| R-CLI-12 | `cli/tests/test_config.py::test_r_cli_12_svn_options_and_peg`, `cli/tests/test_config.py::test_r_cli_12_xml_without_dtd` |
+| R-CLI-13 | `cli/tests/test_config.py::test_r_cli_13_commit_needs_explicit_paths`, `cli/tests/test_publish.py::test_t_cli_3_other_session_never_committed` |
+| R-CLI-14 | `cli/tests/test_config.py::test_t_cli_1_configuration_missing`, `cli/tests/test_config.py::test_t_cli_1_section_missing`, `cli/tests/test_work.py::test_t_wrk_2_folder_linked_elsewhere` |
+| R-CLI-15 | `cli/tests/test_config.py::test_r_cli_15_colors_on_a_terminal_without_no_color`, `cli/tests/test_work.py::test_r_cli_15_work_help_in_french` |
+| R-CLI-16 | `cli/tests/test_publish.py::test_publish_dry_run`, `cli/tests/test_publish.py::test_t_cli_4_cloture_dry_run_writes_nothing` |
+| R-CLI-17 | `service/tests/test_repository.py::test_r_cli_17_cli_in_the_quality_checks` |
+| R-CLI-18 | `service/tests/test_repository.py::test_r_cli_18_wheel_and_digest_in_the_release_no_pypi` |
+| R-CLI-19 | `cli/tests/test_publish.py::test_t_cli_5_agent_account_refused`, `cli/tests/test_update.py::test_t_cli_5_agent_account_installs_without_commit` |
+| R-CLI-20 | `cli/tests/test_publish.py::test_t_cli_5_agent_account_refused`, `cli/tests/test_update.py::test_t_cli_5_agent_account_installs_without_commit` |
+| R-CLI-21 | `cli/tests/test_mcp_client.py` |
+| R-CLO-1 | `cli/tests/test_publish.py::test_t_clo_1_ken_done_never_called` |
+| R-CLO-2 | `cli/tests/test_publish.py::test_r_clo_2_after_done_the_next_steps_still_run` |
+| R-CLO-3 | `cli/tests/test_publish.py::test_t_clo_2_run_again_without_duplicate`, `cli/tests/test_publish.py::test_t_clo_2_through_the_command` |
+| R-CLO-4 | `cli/tests/test_publish.py::test_r_clo_4_help_says_human_only` |
 | R-DB-1 | `service/tests/test_state_dir.py`, `service/tests/test_storage.py::test_r_db_1_base_open_to_others`, `service/tests/test_storage.py::test_r_db_1_file_and_pragmas`, `service/tests/test_storage.py::test_r_db_1_not_a_database` et 3 autre(s) |
 | R-DB-2 | `service/tests/test_storage.py::test_r_db_2_newer_base_refused`, `service/tests/test_storage.py::test_r_db_2_reopen_keeps_data`, `service/tests/test_storage.py::test_r_db_2_tables_and_version` |
 | R-DB-3 | `service/tests/test_storage.py::test_r_db_3_never_changed`, `service/tests/test_storage.py::test_r_db_3_never_deleted` |
@@ -122,6 +147,14 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-OPS-3 | `service/tests/test_agent_api.py::test_r_ops_3_health`, `service/tests/test_agent_api.py::test_r_ops_3_health_database_unusable`, `service/tests/test_agent_units.py::test_r_ops_3_probe_once_a_minute`, `service/tests/test_agent_units.py::test_r_ops_3_probe_stopped` |
 | R-OPS-4 | `service/tests/test_repository.py::test_r_ops_4_only_svn_and_semaphore` |
 | R-OPS-5 | `service/tests/test_config_values.py::test_r_ops_5_semaphore_url_invalid`, `service/tests/test_config_values.py::test_r_ops_5_semaphore_url_is_https` |
+| R-PNG-1 | `cli/tests/test_ping.py::test_r_png_1_address` |
+| R-PNG-2 | `cli/tests/test_ping.py::test_display` |
+| R-PNG-3 | `cli/tests/test_ping.py::test_t_png_2_never_up`, `cli/tests/test_ping.py::test_t_png_2_stop_then_return` |
+| R-PNG-4 | `cli/tests/test_ping.py::test_t_png_3_wait_unit` |
+| R-PNG-5 | `cli/tests/test_ping.py::test_ping_command`, `cli/tests/test_ping.py::test_r_png_5_ctrl_c_shows_the_cursor_then_the_log` |
+| R-PUB-1 | `cli/tests/test_publish.py::test_t_pub_1_pages_added_and_removed` |
+| R-PUB-2 | `cli/tests/test_publish.py::test_t_pub_2_no_deployment_after_a_failure` |
+| R-PUB-3 | `cli/tests/test_publish.py::test_t_pub_1_nothing_to_commit` |
 | R-QUA-1 | `service/tests/test_repository.py::test_r_qua_1_first_failure_stops_everything` |
 | R-QUA-2 | *règle de travail : doc/quality.md, revue du mainteneur* |
 | R-QUA-3 | `service/tests/test_repository.py::test_r_qua_3_every_exception_says_why` |
@@ -183,3 +216,27 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-UI-6 | `service/tests/test_merge_fresh.py`, `service/tests/test_merge_fresh.py::test_r_ui_6_merge_unchanged_stays_pending`, `service/tests/test_pages.py::test_r_ui_6_freshness_only_for_pending`, `service/tests/test_run_execute.py::test_r_ui_6_refresh_moves_pending_to_stale` et 1 autre(s) |
 | R-UI-7 | `service/tests/test_web.py::test_r_ui_7_static_files` |
 | R-UI-8 | `service/tests/test_pages.py::test_r_ui_8_pages_need_a_session` |
+| R-UPD-1 | `cli/tests/test_update.py::test_t_upd_1_nothing_installed_nor_committed` |
+| R-UPD-2 | `cli/tests/test_update.py::test_t_upd_1_nothing_installed_nor_committed` |
+| R-UPD-3 | `cli/tests/test_update.py::test_t_upd_1_nothing_installed_nor_committed` |
+| R-UPD-4 | `cli/tests/test_update.py::test_update_token_only_to_the_api` |
+| R-UPD-5 | `cli/tests/test_update.py::test_r_upd_5_no_commit_uses_a_checked_copy` |
+| R-UPD-6 | `cli/tests/test_update.py::test_update_complete` |
+| R-WRK-1 | `cli/tests/test_work.py::test_t_wrk_1_start_twice_then_one_more_repo` |
+| R-WRK-2 | `cli/tests/test_work.py::test_t_wrk_1_start_twice_then_one_more_repo`, `cli/tests/test_work.py::test_unknown_repository` |
+| R-WRK-3 | `cli/tests/test_work.py::test_t_wrk_1_start_twice_then_one_more_repo` |
+| R-WRK-4 | `cli/tests/test_work.py::test_r_wrk_4_trunk_folder_inside_the_branch` |
+| R-WRK-5 | `cli/tests/test_work.py::test_r_wrk_5_externals_ignored` |
+| R-WRK-6 | `cli/tests/test_work.py::test_t_wrk_2_folder_linked_elsewhere` |
+| R-WRK-7 | `cli/tests/test_work.py::test_r_wrk_7_done_task_refused` |
+| R-WRK-8 | `cli/tests/test_work.py::test_t_wrk_3_diff_after_trunk_advanced` |
+| R-WRK-9 | `cli/tests/test_work.py::test_t_wrk_4_conflict_in_diff_and_sync` |
+| R-WRK-10 | `cli/tests/test_work.py::test_t_wrk_3_diff_after_trunk_advanced` |
+| R-WRK-11 | `cli/tests/test_work.py::test_r_wrk_11_sync_refuses_local_changes` |
+| R-WRK-12 | `cli/tests/test_work.py::test_t_wrk_4_conflict_in_diff_and_sync` |
+| R-WRK-13 | `cli/tests/test_work.py::test_t_wrk_5_drop_refused_nothing_removed` |
+| R-WRK-14 | `cli/tests/test_work.py::test_t_wrk_6_drop_after_merge`, `cli/tests/test_work.py::test_t_wrk_6_drop_after_merge_and_sync` |
+| R-WRK-15 | `cli/tests/test_work.py::test_r_wrk_15_drop_force` |
+| R-WRK-16 | `cli/tests/test_work.py::test_r_wrk_16_drop_folder_linked_elsewhere`, `cli/tests/test_work.py::test_r_wrk_16_drop_task_folder_linked` |
+| R-WRK-17 | `cli/tests/test_work.py::test_r_cli_15_work_help_in_french`, `cli/tests/test_work.py::test_t_wrk_6_drop_after_merge` |
+| R-WRK-18 | `cli/tests/test_mcp_client.py`, `cli/tests/test_work.py::test_r_wrk_18_list_with_requests` |

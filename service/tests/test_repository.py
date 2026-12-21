@@ -136,3 +136,22 @@ def test_r_ext_31_extension_in_the_quality_checks() -> None:
     package = (ROOT / "extension" / "package.json").read_text("utf-8")
     for threshold in ["lines=95", "branches=95", "functions=95"]:
         assert f"--test-coverage-{threshold}" in package
+
+
+def test_r_cli_17_cli_in_the_quality_checks() -> None:
+    script = (ROOT / "scripts" / "publish.sh").read_text("utf-8")
+    assert 'PY_SRC="service/src mcp/src cli/src"' in script
+    assert "-e ./cli" in script
+    settings = (ROOT / "pyproject.toml").read_text("utf-8")
+    assert '"cli/tests"]' in settings
+    assert '"angel_cli"]' in settings
+
+
+def test_r_cli_18_wheel_and_digest_in_the_release_no_pypi() -> None:
+    script = (ROOT / "scripts" / "release.sh").read_text("utf-8")
+    assert "./service ./mcp ./cli" in script
+    assert "SHA256SUMS" in script
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        text = path.read_text("utf-8").lower()
+        for word in ["pypi", "twine", "pypa/gh-action"]:
+            assert word not in text, (path.name, word)
