@@ -42,7 +42,7 @@ def test_r_qua_3_every_exception_says_why() -> None:
 
 
 def test_r_qua_4_checks_on_linux_and_freebsd() -> None:
-    (workflow,) = [path.read_text("utf-8") for path in WORKFLOWS]
+    workflow = (ROOT / ".github" / "workflows" / "quality.yml").read_text("utf-8")
     assert 'python-version: ["3.12", "3.13"]' in workflow
     assert "freebsd" in workflow
     assert "./scripts/publish.sh --quality" in workflow
@@ -57,6 +57,45 @@ def test_r_qua_5_actions_pinned_and_read_only() -> None:
         assert re.search(r"^permissions:\n  contents: read$", workflow, re.MULTILINE)
         code = re.sub(r"#.*$", "", workflow, flags=re.MULTILINE)
         assert "pull_request_target" not in code
+
+
+def _jobs(workflow: str) -> dict[str, str]:
+    """The text of each job of a workflow, by name."""
+    body = workflow[workflow.index("\njobs:\n") :]
+    parts = re.split(r"^  ([a-z-]+):\n", body, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def test_r_qua_6_release_from_a_tag_only() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    code = re.sub(r"#.*$", "", workflow, flags=re.MULTILINE)
+    trigger = code[code.index("\non:\n") : code.index("\npermissions:")]
+    assert trigger.split() == ["on:", "push:", "tags:", '["v*"]']
+    assert "schedule" not in code
+    assert "workflow_dispatch" not in code
+    jobs = _jobs(code)
+    assert list(jobs) == ["checks", "build", "publish"]
+    assert "./scripts/publish.sh --quality" in jobs["checks"]
+    assert "needs: checks" in jobs["build"]
+    assert "./scripts/release.sh" in jobs["build"]
+    writing = [name for name, job in jobs.items() if "write" in job]
+    assert writing == ["publish"]
+    # The job that may write runs no code of the repository nor of its packages.
+    assert "checkout" not in jobs["publish"]
+    assert "npm" not in jobs["publish"]
+    assert "pip" not in jobs["publish"]
+    assert "attest-build-provenance" in jobs["publish"]
+    assert "sha256sum --check --strict SHA256SUMS" in jobs["publish"]
+
+
+def test_r_qua_6_packages_of_a_release() -> None:
+    script = (ROOT / "scripts" / "release.sh").read_text("utf-8")
+    assert "pip wheel --quiet --no-deps --wheel-dir" in script
+    assert "./service ./mcp ./cli" in script
+    assert "npm run --silent package" in script
+    assert "sha256sum -- *.whl *.vsix > SHA256SUMS" in script
+    assert '[ "$TAG" = "v$SERVICE" ]' in script
+    assert '[ "$MCP" = "$SERVICE" ]' in script
 
 
 def _imports(path: Path) -> set[str]:

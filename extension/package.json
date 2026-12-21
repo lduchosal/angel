@@ -3,6 +3,11 @@
   "displayName": "angel",
   "description": "Signale les demandes angel à signer et ouvre la page de signature.",
   "version": "0.1.0",
+  "publisher": "lduchosal",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lduchosal/angel"
+  },
   "license": "MIT",
   "private": true,
   "engines": {
@@ -10,21 +15,33 @@
     "node": ">=22"
   },
   "main": "./src/extension.js",
-  "extensionKind": ["workspace"],
-  "activationEvents": ["onStartupFinished"],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false },
+    "untrustedWorkspaces": {
+      "supported": false
+    },
     "virtualWorkspaces": false
   },
   "scripts": {
     "lint": "biome check --error-on-warnings src test",
     "typecheck": "tsc --noEmit -p jsconfig.json",
-    "test": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=95 --test-coverage-functions=95 test/*.test.js"
+    "test": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=95 --test-coverage-functions=95 test/*.test.js",
+    "package": "vsce package --no-dependencies --out ../dist/",
+    "files": "vsce ls --no-dependencies"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.0",
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }

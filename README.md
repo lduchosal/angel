@@ -74,6 +74,7 @@ The specifications are in French:
 
 - [Installation, configuration and key enrollment](doc/installation.md)
 - [Requirements and their tests](doc/traceability.md)
+- [Publishing a release](doc/release.md)
 - [Service](doc/specification-service.md) (start here)
 - [MCP server](doc/specification-mcp.md)
 - [code-server extension](doc/specification-extension.md)

@@ -91,7 +91,7 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-QUA-3 | `service/tests/test_repository.py::test_r_qua_3_every_exception_says_why` |
 | R-QUA-4 | `service/tests/test_repository.py::test_r_qua_4_checks_on_linux_and_freebsd` |
 | R-QUA-5 | `service/tests/test_repository.py::test_r_qua_5_actions_pinned_and_read_only` |
-| R-QUA-6 | *release : pas encore de publication (scripts/publish.sh)* |
+| R-QUA-6 | `service/tests/test_repository.py::test_r_qua_6_packages_of_a_release`, `service/tests/test_repository.py::test_r_qua_6_release_from_a_tag_only` |
 | R-REC-1 | `service/tests/test_merge_recovery.py`, `service/tests/test_recovery.py`, `service/tests/test_recovery.py::test_r_rec_1_pending`, `service/tests/test_recovery.py::test_r_rec_1_signed_300_s_ago_resumed` et 2 autre(s) |
 | R-REC-2 | `service/tests/test_recovery.py`, `service/tests/test_run_execute.py::test_r_rec_2_task_of_another_user_ignored`, `service/tests/test_run_execute.py::test_r_rec_2_two_tasks_found` |
 | R-REC-3 | `service/tests/test_merge_recovery.py::test_r_rec_3_commit_found`, `service/tests/test_merge_recovery.py::test_r_rec_3_commit_not_found`, `service/tests/test_merge_recovery.py::test_r_rec_3_commits_already_found_are_kept`, `service/tests/test_merge_recovery.py::test_r_rec_3_repository_no_longer_configured` et 1 autre(s) |

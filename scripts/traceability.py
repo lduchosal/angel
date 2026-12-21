@@ -28,7 +28,6 @@ SHOWN = 4
 OTHERWISE = {
     "R-CFG-6": "droits svn de l'installation : doc/installation.md",
     "R-QUA-2": "règle de travail : doc/quality.md, revue du mainteneur",
-    "R-QUA-6": "release : pas encore de publication (scripts/publish.sh)",
     "R-RUN-16": "limite connue, sans comportement à tester",
 }
 HEADER = """# Exigences et tests

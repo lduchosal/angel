@@ -1,0 +1,7 @@
+# Le .vsix ne contient que les fichiers de la section 3.1 (R-EXT-34).
+**
+!package.json
+!README.md
+!LICENSE
+!media/angel.svg
+!src/*.js

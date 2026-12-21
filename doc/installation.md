@@ -39,10 +39,9 @@ avec le groupe configuré.
 
 ## 3. Installation des programmes
 
-Depuis une release, installez le wheel de chaque programme. Vérifiez d'abord les
-empreintes avec `SHA256SUMS`. La publication des releases (R-QUA-6) n'existe pas
-encore : en attendant, construisez les wheels depuis le dépôt avec
-`python -m build service` et `python -m build mcp`.
+Depuis une release, téléchargez les fichiers et vérifiez-les : empreintes et
+attestation de provenance ([release.md](release.md#vérifier-une-release)). Puis
+installez le wheel de chaque programme :
 
 ```sh
 sha256 -c SHA256SUMS
