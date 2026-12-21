@@ -42,9 +42,7 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def meta(
-    template: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Meta]:
+def meta(template: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Meta:
     """A checked out meta-repository with a trunk, the current folder."""
     repository = tmp_path / "repository"
     shutil.copytree(template, repository)
@@ -52,7 +50,7 @@ def meta(
     root = tmp_path / "meta"
     svn("checkout", f"{url}/trunk", str(root))
     monkeypatch.chdir(root)
-    yield Meta(root, url)
+    return Meta(root, url)
 
 
 @pytest.fixture

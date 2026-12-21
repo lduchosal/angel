@@ -62,6 +62,45 @@ class GitHub:
         self.connect = connect or _connect
         self.token = token if token is not None else os.environ.get("GITHUB_TOKEN")
 
+    def _get(self, url: str, sink: Callable[[bytes], None]) -> str | None:
+        """One GET over HTTPS; the body goes to ``sink`` unless it is a redirect.
+
+        Args:
+            url: an https URL.
+            sink: receives each chunk of the body.
+
+        Returns:
+            The URL a redirect leads to, or None once the body is read.
+
+        Raises:
+            StepError: not HTTPS, an HTTP error, a network error, or too large.
+        """
+        parts = urlsplit(url)
+        if parts.scheme != "https" or not parts.netloc:
+            message = "téléchargement refusé : HTTPS seulement"
+            raise StepError(message)
+        headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+        if parts.netloc == API_HOST and self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        connection = self.connect(parts.netloc)
+        try:
+            path = parts.path + (f"?{parts.query}" if parts.query else "")
+            connection.request("GET", path or "/", headers=headers)
+            response = connection.getresponse()
+            location = response.getheader("Location")
+            if response.status in REDIRECTS and location:
+                return urljoin(url, location)
+            if response.status != HTTP_OK:
+                message = f"téléchargement refusé : HTTP {response.status}"
+                raise StepError(message)
+            _read(response, sink)
+        except OSError:
+            message = "téléchargement impossible : réseau"
+            raise StepError(message) from None
+        finally:
+            connection.close()
+        return None
+
     def _open(self, url: str, sink: Callable[[bytes], None]) -> None:
         """GET a URL, following HTTPS redirects only, at most 50 MiB.
 
@@ -70,39 +109,14 @@ class GitHub:
             sink: receives each chunk of the body.
 
         Raises:
-            StepError: not HTTPS, too many redirects, error, or too large.
+            StepError: too many redirects.
         """
+        current = url
         for _ in range(MAX_REDIRECTS + 1):
-            parts = urlsplit(url)
-            if parts.scheme != "https" or not parts.netloc:
-                message = "téléchargement refusé : HTTPS seulement"
-                raise StepError(message)
-            headers = {
-                "User-Agent": USER_AGENT,
-                "Accept": "application/vnd.github+json",
-            }
-            if parts.netloc == API_HOST and self.token:
-                headers["Authorization"] = f"Bearer {self.token}"
-            connection = self.connect(parts.netloc)
-            try:
-                path = parts.path + (f"?{parts.query}" if parts.query else "")
-                connection.request("GET", path or "/", headers=headers)
-                response = connection.getresponse()
-                location = response.getheader("Location")
-                if response.status in REDIRECTS and location:
-                    url = urljoin(url, location)
-                    continue
-                if response.status != HTTP_OK:
-                    message = f"téléchargement refusé : HTTP {response.status}"
-                    raise StepError(message)
-                _read(response, sink)
-            except OSError:
-                message = "téléchargement impossible : réseau"
-                raise StepError(message) from None
-            else:
+            following = self._get(current, sink)
+            if following is None:
                 return
-            finally:
-                connection.close()
+            current = following
         message = "téléchargement refusé : trop de redirections"
         raise StepError(message)
 
@@ -192,6 +206,46 @@ def file_pattern(extension: Extension) -> re.Pattern[str]:
     return re.compile(re.escape(name) + r"-[0-9][0-9A-Za-z.+-]*\.vsix", re.ASCII)
 
 
+def _published(release: object) -> bool:
+    """Whether a release is published: neither a draft nor a pre-release.
+
+    Args:
+        release: a release, as GitHub gives it.
+
+    Returns:
+        True if published.
+    """
+    if not isinstance(release, dict):
+        return False
+    return not release.get("draft") and not release.get("prerelease")
+
+
+def _asset(asset: object, pattern: re.Pattern[str]) -> Asset | None:
+    """The file of a release, if its name is the .vsix of the extension.
+
+    Args:
+        asset: a file of a release, as GitHub gives it.
+        pattern: the name it must have exactly (R-UPD-3).
+
+    Returns:
+        The file, or None for another file.
+
+    Raises:
+        StepError: the .vsix has no digest, or a malformed one (R-UPD-1).
+    """
+    name = asset.get("name") if isinstance(asset, dict) else None
+    if not isinstance(asset, dict) or not isinstance(name, str):
+        return None
+    if pattern.fullmatch(name) is None:
+        return None
+    found = DIGEST.fullmatch(str(asset.get("digest") or ""))
+    if found is None:
+        message = f"{name} : empreinte absente ou illisible"
+        raise StepError(message)
+    url = str(asset.get("browser_download_url") or "")
+    return Asset(name, url, found.group(1))
+
+
 def latest_asset(releases: list[object], extension: Extension) -> Asset | None:
     """The .vsix of the newest published release that has one (R-UPD-3).
 
@@ -204,29 +258,16 @@ def latest_asset(releases: list[object], extension: Extension) -> Asset | None:
 
     Returns:
         Its file, or None if no release has one.
-
-    Raises:
-        StepError: the file has no digest, or a malformed one (R-UPD-1).
     """
     pattern = file_pattern(extension)
     for release in releases:
-        if (
-            not isinstance(release, dict)
-            or release.get("draft")
-            or release.get("prerelease")
-        ):
+        if not _published(release):
             continue
-        for asset in release.get("assets") or []:
-            name = asset.get("name") if isinstance(asset, dict) else None
-            if not isinstance(name, str) or pattern.fullmatch(name) is None:
-                continue
-            found = DIGEST.fullmatch(str(asset.get("digest") or ""))
-            if found is None:
-                message = f"{name} : empreinte absente ou illisible"
-                raise StepError(message)
-            return Asset(
-                name, str(asset.get("browser_download_url") or ""), found.group(1)
-            )
+        assets = release.get("assets") if isinstance(release, dict) else None
+        for asset in assets or []:
+            found = _asset(asset, pattern)
+            if found is not None:
+                return found
     return None
 
 

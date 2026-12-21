@@ -11,7 +11,7 @@ from angel_cli.svn import peg
 from angel_cli.work.mcp import UnreachableError, requests
 from angel_cli.work.place import Place, Repository
 
-TASK = re.compile(r"[0-9]{1,10}", re.ASCII)
+TASK = re.compile(r"\d{1,10}", re.ASCII)
 UNKNOWN = "inconnu"
 
 

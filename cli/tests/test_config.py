@@ -135,8 +135,9 @@ def test_t_cli_1_configuration_missing(tmp_path: Path, monkeypatch, run) -> None
 )
 def test_t_cli_1_key_unknown_or_invalid(tmp_path: Path, text: str, named: str) -> None:
     """R-CLI-6."""
+    root = _write(tmp_path, text)
     with pytest.raises(UsageError, match=re.escape(named)):
-        load(_write(tmp_path, text))
+        load(root)
 
 
 def test_t_cli_1_section_missing(meta, fakes, run) -> None:
@@ -211,8 +212,9 @@ def test_r_cli_12_xml_without_dtd() -> None:
 
 
 def test_r_cli_13_commit_needs_explicit_paths(meta) -> None:
+    client = Svn(Runner())
     with pytest.raises(UsageError, match="R-CLI-13"):
-        Svn(Runner()).commit([], "m", meta.root)
+        client.commit([], "m", meta.root)
     svn("status", cwd=meta.root)
 
 

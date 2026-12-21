@@ -7,7 +7,7 @@ from pathlib import Path
 from angel_cli.errors import StepError, UsageError
 from angel_cli.process import Runner
 
-TASK = re.compile(r"[0-9]{1,10}", re.ASCII)
+TASK = re.compile(r"\d{1,10}", re.ASCII)
 
 
 def task_id(value: str) -> str:

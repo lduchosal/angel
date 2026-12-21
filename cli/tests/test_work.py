@@ -232,7 +232,8 @@ def test_t_wrk_5_drop_refused_nothing_removed(work: Work, run, loss: str) -> Non
     result = run("work", "drop", "12")
     assert result.exit_code == 3, result.output
     assert loss in result.output
-    assert work.folder("meta").is_dir() and folder.is_dir()
+    assert work.folder("meta").is_dir()
+    assert folder.is_dir()
     assert svn("info", "--show-item", "kind", work.branch("meta")).strip() == "dir"
     assert svn("info", "--show-item", "kind", work.branch()).strip() == "dir"
 

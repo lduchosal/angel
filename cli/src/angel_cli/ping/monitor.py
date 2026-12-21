@@ -99,8 +99,12 @@ def observe(state: State, delay: float | None, now: float) -> Change | None:
         state.history = [*state.history, UNKNOWN][-HISTORY:]
         return None
     previous = state.status
-    seen = previous in {UP, DOWN}
-    status = UP if delay is not None else (DOWN if seen else UNKNOWN)
+    if delay is not None:
+        status = UP
+    elif previous in {UP, DOWN}:
+        status = DOWN
+    else:
+        status = UNKNOWN
     state.delay = delay
     state.history = [*state.history, status][-HISTORY:]
     if status == previous:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from angel_cli.errors import UsageError
 
-RANGE = re.compile(r"\[([0-9]+|[a-z]):([0-9]+|[a-z])\]", re.ASCII)
+RANGE = re.compile(r"\[(\d+|[a-z]):(\d+|[a-z])\]", re.ASCII)
 UNKNOWN = "n/a"
 
 
@@ -62,7 +62,8 @@ def _variables(words: list[str]) -> dict[str, str]:
     Returns:
         The variables.
     """
-    return dict(word.split("=", 1) for word in words if "=" in word)
+    pairs = (word.partition("=") for word in words if "=" in word)
+    return {key: value for key, _, value in pairs}
 
 
 def read_inventory(path: Path, group_pattern: re.Pattern[str]) -> list[Host]:

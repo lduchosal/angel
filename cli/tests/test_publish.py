@@ -76,11 +76,12 @@ def test_t_pub_2_no_deployment_after_a_failure(
     """R-PUB-2."""
     (wiki.root / "wiki" / "c.html").write_text("c", encoding="utf-8")
     if failing == "commit":
-        (wiki.root / "wiki" / "a.html").chmod(0o000)
+        hook = wiki.root.parent / "repository" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
     else:
         fakes.fail(f"ken wiki {failing}")
     result = run("publish")
-    (wiki.root / "wiki" / "a.html").chmod(0o644)
     assert result.exit_code == 1
     assert fakes.calls("semacli") == []
 

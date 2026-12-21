@@ -7,6 +7,7 @@ from itertools import starmap
 from angel_cli.ping.inventory import UNKNOWN
 from angel_cli.ping.monitor import DOWN, UP, Change, State
 
+BODY = "....RRRRRRRR...."
 FRAMES = (
     (
         "......YYYY......",
@@ -19,7 +20,7 @@ FRAMES = (
         "WWWW.RRRRRR.WWWW",
         "WW..RRRRRRRR..WW",
         "W...RRRRRRRR...W",
-        "....RRRRRRRR....",
+        BODY,
         "...RRRRRRRRRR...",
     ),
     (
@@ -32,8 +33,8 @@ FRAMES = (
         "wwww.RRRRRR.wwww",
         "ww...RRRRRR...ww",
         "w...RRRRRRRR...w",
-        "....RRRRRRRR....",
-        "....RRRRRRRR....",
+        BODY,
+        BODY,
         "...RRRRRRRRRR...",
     ),
 )

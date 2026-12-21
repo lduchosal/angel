@@ -30,14 +30,14 @@ class Options:
 
 
 async def _measure(
-    program: str, states: list[State], timeout: int
+    program: str, states: list[State], milliseconds: int
 ) -> list[float | None]:
     """Ping every host at once.
 
     Args:
         program: the path of ``ping``.
         states: the hosts.
-        timeout: in milliseconds.
+        milliseconds: the timeout of each ping.
 
     Returns:
         One delay per host, None without answer.
@@ -47,7 +47,7 @@ async def _measure(
         """Ping one host, unless it has no address."""
         if state.target == UNKNOWN:
             return None
-        return await ping_once(program, state.target, timeout)
+        return await ping_once(program, state.target, milliseconds)
 
     return list(await asyncio.gather(*(one(state) for state in states)))
 

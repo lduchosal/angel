@@ -84,7 +84,7 @@ def preview(place: Place, repository: Repository) -> Preview:
         diff = svn.call(
             "diff", "--internal-diff", "--show-copies-as-adds", ".", cwd=folder
         ).stdout
-    return dataclasses.replace(result, diff=diff)
+    return Preview(repository, branch, changes, diff)
 
 
 def warn_local(place: Place, repository: Repository) -> None:

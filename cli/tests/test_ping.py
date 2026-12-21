@@ -63,8 +63,9 @@ def test_t_png_1_inventory(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("text", ["[update_1]\nweb[3:1]\n", "[update_1]\nweb[1:b]\n"])
 def test_t_png_1_bad_range(tmp_path: Path, text: str) -> None:
+    path = _inventory(tmp_path, text)
     with pytest.raises(UsageError, match="plage"):
-        read_inventory(_inventory(tmp_path, text), PATTERN)
+        read_inventory(path, PATTERN)
 
 
 def test_t_png_1_unreadable_inventory(tmp_path: Path) -> None:
@@ -126,7 +127,8 @@ def test_display() -> None:
     """R-PNG-2."""
     lines = angel(0)
     assert len(lines) == len(FRAMES[0]) // 2
-    assert "▀" in lines[0] and "\x1b[38;5;220m" in lines[0]
+    assert "▀" in lines[0]
+    assert "\x1b[38;5;220m" in lines[0]
     assert angel(1) != lines
     assert all(
         c in PALETTE or c == "." for frame in FRAMES for line in frame for c in line
