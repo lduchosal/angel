@@ -33,6 +33,13 @@ jobs:
           node-version: "22"
       - name: Subversion, pour les tests sur de vrais dépôts (§15)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends subversion
+      # Archive de code-server pour T-EXT-16 : scripts/code_server.sh vérifie son
+      # empreinte à chaque extraction, qu'elle vienne du cache ou du réseau.
+      - name: Cache de code-server
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/code-server/*.tar.gz
+          key: code-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/code_server.sh') }}
       - name: Contrôles qualité
         run: ./scripts/publish.sh --quality
         env:

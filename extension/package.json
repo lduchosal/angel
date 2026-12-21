@@ -2,7 +2,7 @@
   "name": "angel-code-server",
   "displayName": "angel",
   "description": "Signale les demandes angel à signer et ouvre la page de signature.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "publisher": "lduchosal",
   "repository": {
     "type": "git",

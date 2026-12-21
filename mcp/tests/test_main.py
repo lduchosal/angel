@@ -117,8 +117,16 @@ def test_r_mcp_25_address_in_use_exits_1(data, write, capsys) -> None:
     assert "écoute impossible" in capsys.readouterr().err
 
 
+MAJOR = int(__version__.split(".")[0])
+
+
 @pytest.mark.parametrize(
-    ("version", "code"), [("0.9.1", None), ("1.0.0", "version_mismatch")]
+    ("version", "code"),
+    [
+        (f"{MAJOR}.9.1", None),
+        (f"{MAJOR + 1}.0.0", "version_mismatch"),
+        (f"{MAJOR - 1}.9.0", "version_mismatch") if MAJOR > 0 else ("0.0.1", None),
+    ],
 )
 def test_version_of_the_service(data, write, capsys, version, code) -> None:
     port = _free_port()

@@ -21,22 +21,26 @@ esac
 NAME="code-server-$VERSION-$PLATFORM"
 CACHE=.cache/code-server
 PROGRAM="$CACHE/$NAME/bin/code-server"
+# L'archive est gardée (la CI la met en cache) ; son empreinte est vérifiée à
+# chaque extraction, qu'elle vienne du réseau ou du cache.
+ARCHIVE="$CACHE/$NAME.tar.gz"
 if [ ! -x "$PROGRAM" ]; then
     mkdir -p "$CACHE"
-    ARCHIVE="$CACHE/$NAME.tar.gz"
-    curl -fsSL --proto '=https' -o "$ARCHIVE.partiel" \
-        "https://github.com/coder/code-server/releases/download/v$VERSION/$NAME.tar.gz"
+    if [ ! -f "$ARCHIVE" ]; then
+        curl -fsSL --proto '=https' -o "$ARCHIVE.partiel" \
+            "https://github.com/coder/code-server/releases/download/v$VERSION/$NAME.tar.gz"
+        mv "$ARCHIVE.partiel" "$ARCHIVE"
+    fi
     if command -v sha256sum > /dev/null; then
-        FOUND=$(sha256sum "$ARCHIVE.partiel" | cut -d' ' -f1)
+        FOUND=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
     else
-        FOUND=$(shasum -a 256 "$ARCHIVE.partiel" | cut -d' ' -f1)
+        FOUND=$(shasum -a 256 "$ARCHIVE" | cut -d' ' -f1)
     fi
     if [ "$FOUND" != "$SHA256" ]; then
-        rm -f "$ARCHIVE.partiel"
+        rm -f "$ARCHIVE"
         echo "code-server : empreinte inattendue $FOUND" >&2
         exit 1
     fi
-    tar -xzf "$ARCHIVE.partiel" -C "$CACHE"
-    rm -f "$ARCHIVE.partiel"
+    tar -xzf "$ARCHIVE" -C "$CACHE"
 fi
 echo "$PWD/$PROGRAM"
