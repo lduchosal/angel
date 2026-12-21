@@ -65,7 +65,7 @@ Chaque spécification a sa liste : [service](specification-service.md#15-tests-o
 | Moment | Où | Valeur |
 |---|---|---|
 | Pendant le travail | poste du développeur | retour rapide |
-| À chaque PR | GitHub Actions : Linux et FreeBSD 15 pour tout, macOS en plus pour le CLI | **fait foi**, obligatoire pour fusionner |
+| À chaque PR | GitHub Actions : Linux et FreeBSD 15 | **fait foi**, obligatoire pour fusionner |
 | À la release | GitHub Actions, sur l'étiquette | fait foi |
 
 ## Branche principale et releases

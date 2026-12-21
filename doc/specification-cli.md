@@ -249,7 +249,7 @@ Utiliser de vrais dépôts svn temporaires, et de faux programmes `ken`, `semacl
 | T-PNG-2 | arrêt puis retour ; jamais en marche | un redémarrage ; zéro |
 | T-PNG-3 | `-W` sous FreeBSD et sous Linux | bonne unité |
 
-Accepté quand chaque exigence des sections 2 à 10 renvoie à un test, et quand tous passent sous FreeBSD, Linux et macOS.
+Accepté quand chaque exigence des sections 2 à 10 renvoie à un test, et quand tous passent sous FreeBSD et Linux dans la CI. macOS reste une cible, vérifiée sur le poste du développeur seulement.
 
 ## Annexe A. Ange animé
 

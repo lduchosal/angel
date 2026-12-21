@@ -66,22 +66,6 @@ jobs:
             pkg install -y "$PY-click" "$PY-sqlite3" "$PY-webauthn" "$PY-starlette" "$PY-uvicorn" "$PY-Jinja2" "$PY-httpx" "$PY-mcp" "$PY-pytest" "$PY-pytest-cov" "$PY-tomli-w" subversion
             PYTHONPATH=service/src:mcp/src:cli/src python3 -m pytest -q --cov
 
-  # Tests du CLI sous macOS, Python 3.12 (R-QUA-4).
-  macos-cli:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Tests du CLI
-        run: |
-          brew install subversion
-          python -m pip install -e ./cli pytest
-          python -m pytest -q cli/tests
-
   # Analyse SonarCloud : 0 issue, 0 hotspot à revoir (doc/quality.md).
   # Demande le secret SONAR_TOKEN et le projet lduchosal_angel sur SonarCloud.
   sonarcloud:

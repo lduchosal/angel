@@ -710,7 +710,7 @@ Même niveau que [kenboard](https://github.com/lduchosal/kenboard). Les contrôl
 - **R-QUA-1.** `./scripts/publish.sh --quality` lance tous les contrôles de quality.md et s'arrête au premier échec. Tous ses seuils sont bloquants.
 - **R-QUA-2.** Un niveau atteint ne redescend pas. Aucun seuil ni aucune exception n'est modifié sans l'accord du mainteneur, donné comme l'explique quality.md.
 - **R-QUA-3.** Chaque `noqa` ou `type: ignore` porte sa raison.
-- **R-QUA-4.** GitHub Actions lance les contrôles sur chaque PR, avec Python 3.12 et 3.13 sous Linux, et les tests sous FreeBSD 15, avec les paquets du système pour les dépendances d'exécution. Les tests de bout en bout dans Chromium sont obligatoires sous Linux seulement. Les tests du CLI passent aussi sous macOS, avec Python 3.12.
+- **R-QUA-4.** GitHub Actions lance les contrôles sur chaque PR, avec Python 3.12 et 3.13 sous Linux, et les tests sous FreeBSD 15, avec les paquets du système pour les dépendances d'exécution. Les tests de bout en bout dans Chromium sont obligatoires sous Linux seulement. La CI ne lance rien sous macOS (décision du mainteneur, 21 décembre 2026 : les runners macOS de GitHub ne sont pas attribués).
 - **R-QUA-5.** Actions tierces fixées par empreinte de commit. Jeton en lecture seule par défaut. Pas de `pull_request_target`.
 - **R-QUA-6.** Release créée à partir d'une étiquette posée par un humain. Elle contient un wheel par programme, le `.vsix` de l'extension, `SHA256SUMS` et une attestation de provenance. Aucune publication planifiée.
 
