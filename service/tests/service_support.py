@@ -7,9 +7,10 @@ import json
 import secrets
 import socket
 from pathlib import Path
+from typing import Any
 
 import cbor2
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
 from angel_service.signature.assertion import Assertion, b64url_encode
@@ -54,6 +55,14 @@ class Authenticator:
             )
         raw = self._key.public_key().public_bytes_raw()
         return cbor2.dumps({1: 1, 3: -8, -1: 6, -2: raw})
+
+    def private_pkcs8(self) -> bytes:
+        """The private key in PKCS #8, for the virtual authenticator of Chromium."""
+        return self._key.private_bytes(
+            serialization.Encoding.DER,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
 
     def sign(
         self,
@@ -283,3 +292,75 @@ def unix_get(path: Path, target: str, headers: dict[str, str] | None = None):
         return response.status, json.loads(body)
     except ValueError:
         return response.status, body
+
+
+def secret_files(tmp_path: Path) -> dict[str, Path]:
+    """Secret files with mode 0600 and a fake svn program."""
+    paths = {"token": tmp_path / "semaphore.token", "key": tmp_path / "svn.key"}
+    for path in paths.values():
+        path.write_text("secret-de-test\n", encoding="utf-8")
+        path.chmod(0o600)
+    svn = tmp_path / "svn"
+    svn.write_text("#!/bin/sh\n", encoding="utf-8")
+    svn.chmod(0o755)
+    paths["svn"] = svn
+    return paths
+
+
+def base_data(group: str, paths: dict[str, Path], state_dir: Path) -> dict[str, Any]:
+    """A valid configuration, as the example of the specification."""
+    return {
+        "server": {
+            "agent_socket": "/var/run/angel-service/agent.sock",
+            "agent_socket_group": group,
+            "human_socket": "/var/run/angel-service/human.sock",
+            "human_socket_group": group,
+            "state_dir": str(state_dir),
+        },
+        "approval": {
+            "origin": "https://approve.example.org",
+            "rp_id": "approve.example.org",
+            "rp_name": "angel",
+            "request_ttl_seconds": 1800,
+            "challenge_ttl_seconds": 120,
+            "session_ttl_seconds": 28800,
+            "max_pending_per_agent": 20,
+            "prepare_timeout_seconds": 900,
+            "enrollment_enabled": False,
+        },
+        "users": [
+            {
+                "name": "alice",
+                "user_handle": "5f1d0c7be2a94c3f8a6b1e0d9c8b7a65",
+                "credentials": [
+                    {"label": "cle principale", "id": "AQIDBA", "public_key": "pQECAyY"}
+                ],
+            }
+        ],
+        "agents": [{"name": "agent-a", "branch_prefix": "branches/agent-a/"}],
+        "semaphore": {
+            "url": "https://semaphore.example.org",
+            "project_id": 1,
+            "token_file": str(paths["token"]),
+            "timeout_seconds": 30,
+            "poll_interval_seconds": 2,
+            "max_follow_seconds": 21600,
+            "code_repository": "playbooks",
+            "code_repository_id": 4,
+            "denied_templates": [],
+        },
+        "svn": {
+            "binary": str(paths["svn"]),
+            "ssh_command": f"/usr/bin/ssh -i {paths['key']} -o BatchMode=yes",
+            "timeout_seconds": 300,
+            "max_diff_bytes": 2097152,
+            "max_changed_files": 2000,
+        },
+        "repositories": [
+            {
+                "name": "playbooks",
+                "url": "svn+ssh://svn@svn.example.org/playbooks",
+                "trunk": "trunk",
+            }
+        ],
+    }

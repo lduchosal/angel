@@ -39,7 +39,7 @@ PYTHON=${PYTHON:-python3.12}
 VENV=.venv
 BIN="$VENV/bin"
 PY_SRC="service/src mcp/src cli/src"
-PY_ALL="service mcp cli scripts"
+PY_ALL="service mcp cli scripts e2e"
 LOGS=logs/publish
 STEPS=18
 STEP=0
@@ -161,10 +161,11 @@ step "Tests JavaScript (node --test, couverture)"
 run "cd extension && npm test" "node --test"
 
 step "Tests de bout en bout (Playwright)"
-if ls e2e/test_*.py > /dev/null 2>&1; then
-    run "$BIN/pytest -q e2e" "Playwright"
+if [ "$(uname -s)" = FreeBSD ]; then
+    warn "non lancé : pas de Chromium de Playwright sous FreeBSD ; obligatoire sous Linux (R-QUA-4)"
 else
-    warn "non lancé : aucun test de bout en bout avant le lot 3"
+    run "$BIN/playwright install chromium" "Chromium de Playwright"
+    run "$BIN/pytest -q e2e" "Playwright"
 fi
 
 step "Exigences et tests (doc/traceability.md, §16)"

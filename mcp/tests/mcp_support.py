@@ -36,7 +36,7 @@ def synchronous(test: Callable[..., Awaitable[None]]) -> Callable[..., None]:
     return wrapper
 
 
-TOKENS = {"agent-a": "jeton-de-test-a", "agent-b": "jeton-de-test-b"}
+TOKENS = {"agent-a": "jeton-de-test-agent-a", "agent-b": "jeton-de-test-agent-b"}
 
 
 @dataclasses.dataclass

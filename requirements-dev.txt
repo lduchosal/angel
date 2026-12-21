@@ -20,3 +20,6 @@ certifi>=2024.2
 httpx2>=2.18
 packaging>=24.0
 uvicorn>=0.30
+# Tests de bout en bout dans Chromium (specification-service.md §15, T-E2E-1) ;
+# le navigateur est téléchargé par « playwright install chromium ».
+playwright>=1.66

@@ -47,6 +47,21 @@ def test_r_qua_4_checks_on_linux_and_freebsd() -> None:
     assert "freebsd" in workflow
     assert "./scripts/publish.sh --quality" in workflow
     assert re.search(r"^  pull_request:", workflow, re.MULTILINE)
+    assert "macos" not in workflow
+
+
+def test_r_qua_4_chromium_end_to_end_on_linux() -> None:
+    publish = (ROOT / "scripts" / "publish.sh").read_text("utf-8")
+    step = publish[publish.index('step "Tests de bout en bout') :]
+    step = step[: step.index("\nstep ")]
+    skipped, ran = step.split("else", 1)
+    assert 'uname -s)" = FreeBSD' in skipped
+    assert "playwright install chromium" in ran
+    assert "pytest -q e2e" in ran
+    assert sorted(path.name for path in (ROOT / "e2e").glob("test_*.py")) == [
+        "test_t_e2e_1.py",
+        "test_t_ext_16.py",
+    ]
 
 
 def test_r_qua_5_actions_pinned_and_read_only() -> None:

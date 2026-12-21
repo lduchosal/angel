@@ -52,6 +52,7 @@ max-complexity = 10
 # Tests : assert (S101), docstrings, valeurs magiques et appels de processus
 # sont la matière même d'un test. Le gate métrique ne mesure que src/.
 "*/tests/**" = ["S101", "S603", "S607", "D", "ANN", "PLR2004", "PLR0913", "SLF", "FBT", "ARG"]
+"e2e/**" = ["S101", "S603", "S607", "D", "ANN", "PLR2004", "PLR0913", "SLF", "FBT", "ARG"]
 # Outils du dépôt : ils lancent des programmes du venv et lisent leur sortie.
 "scripts/**" = ["S603", "S607", "S310", "T201"]
 
@@ -86,7 +87,7 @@ files = ["service/src", "mcp/src", "cli/src", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["service/tests", "mcp/tests", "cli/tests"]
-pythonpath = ["service/tests", "mcp/tests", "cli/tests"]
+pythonpath = ["service/tests", "mcp/tests", "cli/tests", "e2e"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]
 # Un avertissement fait échouer la suite (doc/quality.md, principe 1).
 filterwarnings = ["error"]
@@ -111,7 +112,7 @@ verbose = 0
 
 [tool.vulture]
 min_confidence = 60
-paths = ["service", "mcp", "cli", "scripts"]
+paths = ["service", "mcp", "cli", "scripts", "e2e"]
 # Virtual environments an IDE may create inside a package: not our code.
 exclude = [".venv"]
 

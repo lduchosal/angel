@@ -158,7 +158,7 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-QUA-1 | `service/tests/test_repository.py::test_r_qua_1_first_failure_stops_everything` |
 | R-QUA-2 | *règle de travail : doc/quality.md, revue du mainteneur* |
 | R-QUA-3 | `service/tests/test_repository.py::test_r_qua_3_every_exception_says_why` |
-| R-QUA-4 | `service/tests/test_repository.py::test_r_qua_4_checks_on_linux_and_freebsd` |
+| R-QUA-4 | `service/tests/test_repository.py::test_r_qua_4_checks_on_linux_and_freebsd`, `service/tests/test_repository.py::test_r_qua_4_chromium_end_to_end_on_linux` |
 | R-QUA-5 | `service/tests/test_repository.py::test_r_qua_5_actions_pinned_and_read_only` |
 | R-QUA-6 | `service/tests/test_repository.py::test_r_qua_6_packages_of_a_release`, `service/tests/test_repository.py::test_r_qua_6_release_from_a_tag_only` |
 | R-REC-1 | `service/tests/test_merge_recovery.py`, `service/tests/test_recovery.py`, `service/tests/test_recovery.py::test_r_rec_1_pending`, `service/tests/test_recovery.py::test_r_rec_1_signed_300_s_ago_resumed` et 2 autre(s) |
