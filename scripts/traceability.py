@@ -1,8 +1,9 @@
-"""Each requirement R- of the service and MCP specifications, and its tests (§16).
+"""Each requirement R- of the specifications, and its tests (§16).
 
-A test names the requirements it checks in its name (``test_r_mrg_9_...``,
+A Python test names the requirements it checks in its name (``test_r_mrg_9_...``,
 ``test_r_sig_5_9_...`` for two) or in its docstring (``R-MRG-9``). The module
-docstring of a test file names those that all its tests check together.
+docstring of a test file names those that all its tests check together. A test
+of the extension names them in its title (``test("T-EXT-9, R-EXT-24 : ...")``).
 
 Usage: .venv/bin/python scripts/traceability.py [--check]
     Fails when a requirement has no test.
@@ -17,8 +18,14 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPECIFICATIONS = ("doc/specification-service.md", "doc/specification-mcp.md")
+SPECIFICATIONS = (
+    "doc/specification-service.md",
+    "doc/specification-mcp.md",
+    "doc/specification-extension.md",
+)
 TESTS = ("service/tests", "mcp/tests")
+JS_TESTS = "extension/test"
+JS_TITLE = re.compile(r"""\btest\(\s*(["`])((?:(?!\1).)*)\1""", re.ASCII | re.DOTALL)
 TABLE = ROOT / "doc" / "traceability.md"
 DEFINED = re.compile(r"\*\*(R-[A-Z]+-\d+)\b", re.ASCII)
 NAMED = re.compile(r"R-[A-Z]+-\d+", re.ASCII)
@@ -34,8 +41,9 @@ HEADER = """# Exigences et tests
 
 Généré par `scripts/traceability.py` : ne pas modifier à la main.
 
-Chaque exigence `R-` des spécifications du service et du MCP, et les tests qui la
-vérifient. Un test la nomme dans son nom ou dans sa docstring. Une exigence
+Chaque exigence `R-` des spécifications du service, du MCP et de l'extension, et les
+tests qui la vérifient. Un test la nomme dans son nom, dans sa docstring ou, pour
+l'extension, dans son titre. Une exigence
 qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 
 | Exigence | Tests |
@@ -114,6 +122,11 @@ def references() -> dict[str, set[str]]:
         The tests, by requirement.
     """
     tests: dict[str, set[str]] = defaultdict(set)
+    for path in sorted((ROOT / JS_TESTS).glob("*.test.js")):
+        where = path.relative_to(ROOT).as_posix()
+        for _, title in JS_TITLE.findall(path.read_text(encoding="utf-8")):
+            for requirement in NAMED.findall(title):
+                tests[requirement].add(f"{where} « {title.split(' : ')[0]} »")
     for folder in TESTS:
         for path in sorted((ROOT / folder).glob("test_*.py")):
             for test, named in _named_by(path).items():

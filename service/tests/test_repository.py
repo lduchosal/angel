@@ -127,3 +127,12 @@ def test_r_qua_1_first_failure_stops_everything() -> None:
     start = script.index("run() {")
     body = script[start : script.index("\n}\n", start)]
     assert re.search(r"else\n(.*\n)*?\s+exit 1\n\s+fi$", body)
+
+
+def test_r_ext_31_extension_in_the_quality_checks() -> None:
+    script = (ROOT / "scripts" / "publish.sh").read_text("utf-8")
+    for command in ["npm audit", "biome", "tsc", "cd extension && npm test"]:
+        assert command in script, command
+    package = (ROOT / "extension" / "package.json").read_text("utf-8")
+    for threshold in ["lines=95", "branches=95", "functions=95"]:
+        assert f"--test-coverage-{threshold}" in package

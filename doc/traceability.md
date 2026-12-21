@@ -2,8 +2,9 @@
 
 Généré par `scripts/traceability.py` : ne pas modifier à la main.
 
-Chaque exigence `R-` des spécifications du service et du MCP, et les tests qui la
-vérifient. Un test la nomme dans son nom ou dans sa docstring. Une exigence
+Chaque exigence `R-` des spécifications du service, du MCP et de l'extension, et les
+tests qui la vérifient. Un test la nomme dans son nom, dans sa docstring ou, pour
+l'extension, dans son titre. Une exigence
 qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 
 | Exigence | Tests |
@@ -34,6 +35,41 @@ qu'aucun test ne peut vérifier dit comment elle l'est, en italique.
 | R-ENR-1 | `service/tests/test_web.py::test_r_enr_1_enroll_absent_by_default` |
 | R-ENR-2 | `service/tests/test_web.py::test_r_enr_2_enroll_options`, `service/tests/test_web.py::test_r_enr_2_unknown_name_not_revealed` |
 | R-ENR-3 | `service/tests/test_web.py::test_r_enr_3_backup_flag_shown` |
+| R-EXT-1 | `extension/test/extension.test.js « T-EXT-15, R-EXT-1, R-EXT-3, R-EXT-29 »` |
+| R-EXT-2 | `extension/test/package.test.js « R-EXT-2, R-EXT-5 »` |
+| R-EXT-3 | `extension/test/extension.test.js « T-EXT-15, R-EXT-1, R-EXT-3, R-EXT-29 »` |
+| R-EXT-4 | `extension/test/package.test.js « R-EXT-4 »` |
+| R-EXT-5 | `extension/test/package.test.js « R-EXT-2, R-EXT-5 »` |
+| R-EXT-6 | `extension/test/package.test.js « R-EXT-6 »` |
+| R-EXT-7 | `extension/test/package.test.js « R-EXT-7, R-EXT-15 »` |
+| R-EXT-8 | `extension/test/package.test.js « R-EXT-8 »` |
+| R-EXT-9 | `extension/test/package.test.js « R-EXT-9 »` |
+| R-EXT-10 | `extension/test/api.test.js « T-EXT-5, R-EXT-10 »`, `extension/test/extension.test.js « T-EXT-14, R-EXT-10 »` |
+| R-EXT-11 | `extension/test/config.test.js « R-EXT-11 »`, `extension/test/extension.test.js « R-EXT-11 »`, `extension/test/extension.test.js « T-EXT-4, R-EXT-11 »`, `extension/test/tree.test.js « R-EXT-11 »` |
+| R-EXT-12 | `extension/test/store.test.js « barre d'état et badge (§5.3, R-EXT-12) »` |
+| R-EXT-13 | `extension/test/tree.test.js « R-EXT-13 »` |
+| R-EXT-14 | `extension/test/store.test.js « T-EXT-8, R-EXT-14 »` |
+| R-EXT-15 | `extension/test/package.test.js « R-EXT-7, R-EXT-15 »` |
+| R-EXT-16 | `extension/test/store.test.js « R-EXT-16 »` |
+| R-EXT-17 | `extension/test/store.test.js « T-EXT-7, R-EXT-17 »` |
+| R-EXT-18 | `extension/test/store.test.js « R-EXT-18 »` |
+| R-EXT-19 | `extension/test/tree.test.js « T-EXT-12, R-EXT-19 »` |
+| R-EXT-20 | `extension/test/extension.test.js « T-EXT-1, R-EXT-20, R-EXT-21 »` |
+| R-EXT-21 | `extension/test/extension.test.js « T-EXT-1, R-EXT-20, R-EXT-21 »` |
+| R-EXT-22 | `extension/test/package.test.js « R-EXT-22, R-EXT-32, R-EXT-35 »` |
+| R-EXT-23 | `extension/test/api.test.js « R-EXT-23 »` |
+| R-EXT-24 | `extension/test/api.test.js « T-EXT-9, R-EXT-24 »` |
+| R-EXT-25 | `extension/test/extension.test.js « T-EXT-9, R-EXT-25 »` |
+| R-EXT-26 | `extension/test/store.test.js « R-EXT-26 »` |
+| R-EXT-27 | `extension/test/api.test.js « R-EXT-27 »` |
+| R-EXT-28 | `extension/test/api.test.js « R-EXT-28 »` |
+| R-EXT-29 | `extension/test/extension.test.js « T-EXT-15, R-EXT-1, R-EXT-3, R-EXT-29 »` |
+| R-EXT-30 | `extension/test/store.test.js « T-EXT-6, R-EXT-30 »` |
+| R-EXT-31 | `service/tests/test_repository.py::test_r_ext_31_extension_in_the_quality_checks` |
+| R-EXT-32 | `extension/test/package.test.js « R-EXT-22, R-EXT-32, R-EXT-35 »` |
+| R-EXT-33 | `extension/test/package.test.js « R-EXT-33 »` |
+| R-EXT-34 | `extension/test/package.test.js « R-EXT-34 »` |
+| R-EXT-35 | `extension/test/package.test.js « R-EXT-22, R-EXT-32, R-EXT-35 »` |
 | R-LOG-1 | `service/tests/test_clock_journal.py`, `service/tests/test_clock_journal.py::test_r_log_1_one_json_line_per_event`, `service/tests/test_clock_journal.py::test_r_log_1_standard_output` |
 | R-LOG-2 | `service/tests/test_clock_journal.py::test_r_log_2_events_of_the_specification` |
 | R-LOG-3 | `service/tests/test_merge_execute.py::test_t_mrg_ok_committed_with_its_lines`, `service/tests/test_run_execute.py::test_run_done` |

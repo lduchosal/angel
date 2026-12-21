@@ -43,5 +43,155 @@
   },
   "overrides": {
     "minimatch": "^11.0.8"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "angel",
+          "title": "angel",
+          "icon": "media/angel.svg"
+        }
+      ]
+    },
+    "views": {
+      "angel": [
+        {
+          "id": "angel.requests",
+          "name": "Demandes"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "angel.open",
+        "title": "Ouvrir la page de signature",
+        "category": "angel",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "angel.output",
+        "title": "Afficher le journal",
+        "category": "angel",
+        "icon": "$(output)"
+      },
+      {
+        "command": "angel.cancel",
+        "title": "Annuler la demande",
+        "category": "angel"
+      },
+      {
+        "command": "angel.copyId",
+        "title": "Copier l'identifiant",
+        "category": "angel"
+      },
+      {
+        "command": "angel.refresh",
+        "title": "Actualiser",
+        "category": "angel",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "angel.openNext",
+        "title": "Ouvrir la prochaine demande à signer",
+        "category": "angel"
+      },
+      {
+        "command": "angel.settings",
+        "title": "Ouvrir les réglages",
+        "category": "angel"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "angel.refresh",
+          "when": "view == angel.requests",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "angel.open",
+          "when": "view == angel.requests && viewItem =~ /^request:/",
+          "group": "inline"
+        },
+        {
+          "command": "angel.open",
+          "when": "view == angel.requests && viewItem =~ /^request:/",
+          "group": "1_angel@1"
+        },
+        {
+          "command": "angel.output",
+          "when": "view == angel.requests && viewItem =~ /^request:(running|done|failed|unknown):run$/",
+          "group": "1_angel@2"
+        },
+        {
+          "command": "angel.cancel",
+          "when": "view == angel.requests && viewItem =~ /^request:(preparing|pending):/",
+          "group": "1_angel@3"
+        },
+        {
+          "command": "angel.copyId",
+          "when": "view == angel.requests && viewItem =~ /^request:/",
+          "group": "2_copy@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "angel.open",
+          "when": "false"
+        },
+        {
+          "command": "angel.output",
+          "when": "false"
+        },
+        {
+          "command": "angel.cancel",
+          "when": "false"
+        },
+        {
+          "command": "angel.copyId",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "angel",
+      "properties": {
+        "angel.url": {
+          "type": "string",
+          "default": "http://127.0.0.1:8750",
+          "scope": "machine",
+          "description": "Adresse d'angel-mcp : http, hôte 127.0.0.1 ou [::1] seulement."
+        },
+        "angel.tokenFile": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Chemin absolu du fichier qui contient le jeton de l'agent, lisible par son seul propriétaire."
+        },
+        "angel.approveOrigin": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Origine https de la page de signature, sans chemin, par exemple https://approve.example.org."
+        },
+        "angel.refreshSeconds": {
+          "type": "integer",
+          "default": 10,
+          "minimum": 5,
+          "maximum": 300,
+          "scope": "machine",
+          "description": "Intervalle d'interrogation, en secondes (5 à 300)."
+        },
+        "angel.notifications": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Notifications des demandes à signer et des résultats à vérifier."
+        }
+      }
+    }
   }
 }
