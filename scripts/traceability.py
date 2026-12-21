@@ -84,6 +84,30 @@ def _from_name(name: str) -> set[str]:
     return named
 
 
+def _named_by(path: Path) -> dict[str, set[str]]:
+    """The requirements each test of a file names, the file docstring included.
+
+    Args:
+        path: a test file.
+
+    Returns:
+        The requirements, by ``file::test``; the file alone for its docstring.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    where = path.relative_to(ROOT).as_posix()
+    named = {where: set(NAMED.findall(ast.get_docstring(tree) or ""))}
+    functions = (
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    )
+    for node in functions:
+        if node.name.startswith("test_"):
+            found = set(NAMED.findall(ast.get_docstring(node) or ""))
+            named[f"{where}::{node.name}"] = found | _from_name(node.name)
+    return named
+
+
 def references() -> dict[str, set[str]]:
     """The tests of each requirement, as ``file::test``.
 
@@ -93,18 +117,9 @@ def references() -> dict[str, set[str]]:
     tests: dict[str, set[str]] = defaultdict(set)
     for folder in TESTS:
         for path in sorted((ROOT / folder).glob("test_*.py")):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            where = path.relative_to(ROOT).as_posix()
-            for requirement in NAMED.findall(ast.get_docstring(tree) or ""):
-                tests[requirement].add(where)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                    if not node.name.startswith("test_"):
-                        continue
-                    named = _from_name(node.name)
-                    named |= set(NAMED.findall(ast.get_docstring(node) or ""))
-                    for requirement in named:
-                        tests[requirement].add(f"{where}::{node.name}")
+            for test, named in _named_by(path).items():
+                for requirement in named:
+                    tests[requirement].add(test)
     return tests
 
 
